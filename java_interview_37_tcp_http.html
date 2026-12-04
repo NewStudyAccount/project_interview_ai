@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Java 面试深挖 37 · TCP/IP 与 HTTP 协议栈</title>
+<style>
+:root{
+  --ink:#1a1d21; --ink2:#3d454e; --muted:#6b7683; --line:#e4e8ed; --line2:#d4dae1;
+  --bg:#ffffff; --panel:#f7f9fb; --panel2:#eef2f6;
+  --blue:#1a5fb4; --blue-soft:#e8f0fb;
+  --red:#c62828; --red-soft:#fdeceb;
+  --green:#1e7d3c; --green-soft:#e9f5ec;
+  --amber:#9a6400; --amber-soft:#fdf4e3;
+  --purple:#6a3fa0; --purple-soft:#f2ecfb;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.78; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1000px; margin:0 auto; padding:0 28px 80px}
+.hero{padding:56px 0 30px; border-bottom:2px solid var(--ink)}
+.hero .kicker{font-size:12.5px; letter-spacing:.16em; color:var(--muted); text-transform:uppercase; font-weight:600}
+.hero h1{margin:14px 0 10px; font-size:35px; line-height:1.26; letter-spacing:-.5px; font-weight:800}
+.hero .sub{color:var(--ink2); font-size:16.5px; max-width:820px}
+.hero .meta{margin-top:22px; display:flex; flex-wrap:wrap; gap:8px}
+.tag{font-size:12.5px; padding:4px 11px; border-radius:999px; background:var(--panel2); color:var(--ink2); font-weight:600}
+.tag.b{background:var(--blue-soft); color:var(--blue)}
+.tag.r{background:var(--red-soft); color:var(--red)}
+.tag.g{background:var(--green-soft); color:var(--green)}
+.tag.a{background:var(--amber-soft); color:var(--amber)}
+h2{
+  margin:56px 0 18px; padding:14px 0 14px 18px; font-size:23px; font-weight:800; letter-spacing:-.2px;
+  border-left:4px solid var(--blue); background:linear-gradient(90deg,var(--blue-soft),transparent 62%);
+  border-radius:0 6px 6px 0;
+}
+h2 .n{display:inline-block; min-width:38px; color:var(--blue); font-variant-numeric:tabular-nums}
+h3{margin:32px 0 12px; font-size:17.5px; font-weight:750; color:var(--ink)}
+h3::before{content:""; display:inline-block; width:6px; height:6px; background:var(--blue); border-radius:1px; margin-right:9px; vertical-align:2px}
+p{margin:12px 0}
+strong{font-weight:700; color:#101418}
+em{font-style:normal; background:linear-gradient(transparent 62%, #ffe9a8 62%); padding:0 1px}
+code{font-family:"JetBrains Mono",Consolas,"Courier New",monospace; font-size:13px; background:var(--panel2);
+  padding:1.5px 5px; border-radius:4px; color:#a03060}
+.lead{font-size:16px; color:var(--ink2)}
+ul,ol{margin:12px 0; padding-left:22px}
+li{margin:7px 0}
+li::marker{color:var(--muted)}
+table{width:100%; border-collapse:collapse; margin:20px 0; font-size:13.5px; background:#fff}
+th{background:var(--panel2); text-align:left; padding:10px 12px; font-weight:700; border-bottom:2px solid var(--line2); font-size:13px}
+td{padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+tr:last-child td{border-bottom:1px solid var(--line2)}
+td code{font-size:12.5px}
+pre{
+  position:relative; margin:20px 0; padding:18px 18px 16px; background:#1c2128; color:#d7dde5;
+  border-radius:9px; overflow-x:auto; font-size:13px; line-height:1.68;
+  font-family:"JetBrains Mono",Consolas,"Courier New",monospace;
+}
+pre::before{content:attr(data-lang); position:absolute; top:0; right:0; font-size:10.5px; letter-spacing:.1em;
+  color:#7d8794; background:#252b33; padding:3px 10px; border-radius:0 9px 0 6px; text-transform:uppercase}
+pre code{background:none; padding:0; color:inherit; font-size:inherit}
+.k{color:#ff7b72}
+.s{color:#a5d6a7}
+.c{color:#8b949e; font-style:italic}
+.num{color:#79c0ff}
+figure{margin:26px 0; background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:18px 18px 10px}
+figure svg{display:block; width:100%; height:auto}
+figcaption{margin-top:8px; font-size:12.5px; color:var(--muted); text-align:center; line-height:1.6}
+figcaption b{color:var(--ink2)}
+.box{border-radius:9px; padding:14px 18px; margin:20px 0; border:1px solid var(--line2); background:var(--panel)}
+.box .h{font-weight:750; font-size:13.5px; letter-spacing:.02em; margin-bottom:6px; display:flex; align-items:center; gap:8px}
+.box p:last-child{margin-bottom:0}
+.box.blue{background:var(--blue-soft); border-color:#bcd4f2} .box.blue .h{color:var(--blue)}
+.box.red{background:var(--red-soft); border-color:#f3c9c6} .box.red .h{color:var(--red)}
+.box.green{background:var(--green-soft); border-color:#c2e2cc} .box.green .h{color:var(--green)}
+.box.amber{background:var(--amber-soft); border-color:#efd9ab} .box.amber .h{color:var(--amber)}
+.box.purple{background:var(--purple-soft); border-color:#d7c9ef} .box.purple .h{color:var(--purple)}
+.grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:20px 0}
+.grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:20px 0}
+.card{background:#fff; border:1px solid var(--line); border-radius:9px; padding:14px 16px}
+.card .t{font-weight:750; font-size:14px; margin-bottom:5px; color:var(--ink)}
+.card .d{font-size:13px; color:var(--ink2); line-height:1.65}
+.card.r{border-top:3px solid var(--red)} .card.g{border-top:3px solid var(--green)}
+.card.b{border-top:3px solid var(--blue)} .card.a{border-top:3px solid var(--amber)}
+.qa{border-left:3px solid var(--line2); padding:2px 0 2px 16px; margin:18px 0}
+.qa .q{font-weight:750; color:var(--ink); font-size:14.5px}
+.qa .q::before{content:"Q "; color:var(--blue); font-weight:800}
+.qa .a{color:var(--ink2); font-size:14px; margin-top:5px}
+.qa .a::before{content:"A "; color:var(--green); font-weight:800}
+.mt{background:#fff; border:1px solid var(--line); border-radius:11px; padding:20px 22px; margin:24px 0}
+.mt .qh{font-weight:800; font-size:15.5px; margin-bottom:10px; color:var(--ink)}
+.mt .qh span{background:var(--ink); color:#fff; font-size:11.5px; padding:2px 8px; border-radius:4px; margin-right:9px; letter-spacing:.05em}
+.lv{margin-top:14px; padding:11px 14px; border-radius:7px; font-size:13.5px; line-height:1.7}
+.lv .lb{font-weight:750; font-size:12px; letter-spacing:.05em; margin-right:8px}
+.lv.l1{background:#fbeceb; border-left:3px solid #d9534f} .lv.l1 .lb{color:#c62828}
+.lv.l2{background:#fdf6e6; border-left:3px solid #d9a441} .lv.l2 .lb{color:#9a6400}
+.lv.l3{background:#eaf2fd; border-left:3px solid #4a86c8} .lv.l3 .lb{color:#1a5fb4}
+.lv.l4{background:#eaf6ee; border-left:3px solid #3f9b5c} .lv.l4 .lb{color:#1e7d3c}
+.foot{margin-top:70px; padding-top:26px; border-top:1px solid var(--line); color:var(--muted); font-size:13px}
+.next{margin-top:26px; background:var(--panel2); border-radius:9px; padding:16px 20px; font-size:13.5px; color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="hero">
+  <div class="kicker">Java Interview Deep Dive · No.37</div>
+  <h1>TCP/IP 与 HTTP 协议栈</h1>
+  <div class="sub">36 期下来把 Java、JVM、中间件挖了个遍，唯独没碰过<b>网络协议栈</b>——而这恰是"背过"与"真懂"差距最大的一块。本期从"一次请求的 RTT 账单"出发：握手为什么是三次、TIME_WAIT 吃掉多少 QPS、拥塞窗口怎么被丢包改写、Nagle 为什么让 RPC 慢 40ms、HTTP/1.1→2→3 到底换掉了什么。核心主张：<b>把协议名词全部换算成 RTT、字节和 QPS</b>。实测数据来自本机 curl 与 Python 套接字实验，版本口径查证至 2026-07（含 TLS 1.3 规范换版 RFC 9846）。</div>
+  <div class="meta">
+    <span class="tag b">RTT 账单 4→0.5</span>
+    <span class="tag r">TIME_WAIT 端口耗尽</span>
+    <span class="tag g">cwnd 与 BDP</span>
+    <span class="tag a">HTTP/1.1→2→3</span>
+    <span class="tag">14 问答 · 3 模拟题</span>
+  </div>
+</div>
+
+<h2><span class="n">L0</span>一次请求的 RTT 账单：从 4 个 RTT 到 1 个 RTT</h2>
+
+<p class="lead">"输入 URL 到看见第一个字节"之间的所有等待，都可以换算成 <strong>RTT（Round-Trip Time，往返时延）的个数</strong>。把"快/慢"翻译成 RTT 账单，网络题就从玄学变成了算术。</p>
+
+<h3>五种场景的账单</h3>
+
+<p>假设 RTT = 50ms（同城机房到 CDN 的典型值），DNS 已缓存。到"拿到第一个响应字节"为止：</p>
+
+<table>
+<thead><tr><th>场景</th><th>TCP</th><th>握手</th><th>请求响应</th><th>合计 RTT</th><th>时延</th></tr></thead>
+<tbody>
+<tr><td>HTTP/1.1 + TLS 1.2</td><td>1</td><td>2</td><td>1</td><td><strong>4</strong></td><td>200ms</td></tr>
+<tr><td>HTTP/1.1 + TLS 1.3</td><td>1</td><td>1</td><td>1</td><td><strong>3</strong></td><td>150ms</td></tr>
+<tr><td>HTTP/2 + TLS 1.3</td><td>1</td><td>1</td><td>1</td><td><strong>3</strong></td><td>150ms</td></tr>
+<tr><td>HTTP/3 首次（QUIC）</td><td>与握手合并</td><td>1</td><td>1</td><td><strong>2</strong></td><td>100ms</td></tr>
+<tr><td>HTTP/3 恢复（0-RTT）</td><td>与握手合并</td><td>0</td><td>1</td><td><strong>1</strong></td><td>50ms</td></tr>
+</tbody>
+</table>
+
+<figure>
+<svg viewBox="0 0 900 372" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="28" text-anchor="middle" font-size="13" fill="#6b7683">到首个响应字节的累计时间（RTT = 50ms，1 RTT = 132px）</text>
+  <!-- row1 -->
+  <text x="18" y="72" font-size="11.5" fill="#3d454e">HTTP/1.1 + TLS1.2</text>
+  <rect x="188" y="52" width="132" height="26" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="254" y="70" text-anchor="middle" font-size="11" fill="#1a5fb4">TCP 1 RTT</text>
+  <rect x="320" y="52" width="264" height="26" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="452" y="70" text-anchor="middle" font-size="11" fill="#c62828">TLS1.2 握手 2 RTT</text>
+  <rect x="584" y="52" width="132" height="26" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="650" y="70" text-anchor="middle" font-size="11" fill="#1e7d3c">请求 1 RTT</text>
+  <text x="730" y="70" font-size="12" fill="#1a1d21" font-weight="700">= 200ms</text>
+  <!-- row2 -->
+  <text x="18" y="126" font-size="11.5" fill="#3d454e">HTTP/1.1 + TLS1.3</text>
+  <rect x="188" y="106" width="132" height="26" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="254" y="124" text-anchor="middle" font-size="11" fill="#1a5fb4">TCP 1 RTT</text>
+  <rect x="320" y="106" width="132" height="26" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="386" y="124" text-anchor="middle" font-size="11" fill="#c62828">TLS1.3 1 RTT</text>
+  <rect x="452" y="106" width="132" height="26" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="518" y="124" text-anchor="middle" font-size="11" fill="#1e7d3c">请求 1 RTT</text>
+  <text x="598" y="124" font-size="12" fill="#1a1d21" font-weight="700">= 150ms</text>
+  <!-- row3 -->
+  <text x="18" y="180" font-size="11.5" fill="#3d454e">HTTP/2 + TLS1.3</text>
+  <rect x="188" y="160" width="132" height="26" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="254" y="178" text-anchor="middle" font-size="11" fill="#1a5fb4">TCP 1 RTT</text>
+  <rect x="320" y="160" width="132" height="26" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="386" y="178" text-anchor="middle" font-size="11" fill="#c62828">TLS1.3 1 RTT</text>
+  <rect x="452" y="160" width="132" height="26" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="518" y="178" text-anchor="middle" font-size="11" fill="#1e7d3c">请求 1 RTT</text>
+  <text x="598" y="178" font-size="12" fill="#1a1d21" font-weight="700">= 150ms</text>
+  <text x="680" y="178" font-size="11" fill="#6b7683">之后 N 个请求共享 1 连接</text>
+  <!-- row4 -->
+  <text x="18" y="234" font-size="11.5" fill="#3d454e">HTTP/3 首次访问</text>
+  <rect x="188" y="214" width="264" height="26" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="320" y="232" text-anchor="middle" font-size="11" fill="#9a6400">QUIC 握手+请求合并 1 RTT</text>
+  <rect x="452" y="214" width="132" height="26" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="518" y="232" text-anchor="middle" font-size="11" fill="#1e7d3c">响应 1 RTT</text>
+  <text x="598" y="232" font-size="12" fill="#1a1d21" font-weight="700">= 100ms</text>
+  <!-- row5 -->
+  <text x="18" y="288" font-size="11.5" fill="#3d454e">HTTP/3 恢复 0-RTT</text>
+  <rect x="188" y="268" width="396" height="26" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="386" y="286" text-anchor="middle" font-size="11" fill="#1e7d3c">请求随第一个包发出，响应 1 RTT 回来</text>
+  <text x="598" y="286" font-size="12" fill="#1a1d21" font-weight="700">= 50ms</text>
+  <!-- legend -->
+  <rect x="188" y="316" width="18" height="12" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="212" y="327" font-size="11" fill="#3d454e">TCP</text>
+  <rect x="256" y="316" width="18" height="12" fill="#fdeceb" stroke="#c62828" stroke-width="1"/>
+  <text x="280" y="327" font-size="11" fill="#3d454e">TLS 握手</text>
+  <rect x="352" y="316" width="18" height="12" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1"/>
+  <text x="376" y="327" font-size="11" fill="#3d454e">HTTP 请求响应</text>
+  <rect x="482" y="316" width="18" height="12" fill="#fdf4e3" stroke="#9a6400" stroke-width="1"/>
+  <text x="506" y="327" font-size="11" fill="#3d454e">QUIC 合并阶段</text>
+  <text x="450" y="358" text-anchor="middle" font-size="11" fill="#6b7683">DNS 冷查询另加 1~2 个 RTT（实测本机 17~111ms）；热缓存为 0</text>
+</svg>
+<figcaption><b>图 1</b> · RTT 账单：TLS1.2→1.3 省 1 个 RTT，QUIC 把 TCP+TLS 两段握手合并再省 1 个，0-RTT 恢复时请求搭首个包的车。50ms RTT 下从 200ms 压到 50ms，<b>4 倍差距全部来自"握手次数"</b>。</figcaption>
+</figure>
+
+<h3>实测锚点：curl 分段计时</h3>
+
+<p>本机 <code>curl -w</code> 实测 <code>www.baidu.com</code> 三次（单位 ms，DNS/TCP/TLS/TTFB 为分段耗时）：</p>
+
+<table>
+<thead><tr><th>轮次</th><th>DNS</th><th>TCP 握手</th><th>TLS 握手</th><th>请求→首字节</th><th>合计</th></tr></thead>
+<tbody>
+<tr><td>try1</td><td>111</td><td>7</td><td>20</td><td>14</td><td>152</td></tr>
+<tr><td>try2（最干净）</td><td>17</td><td>35</td><td>30</td><td>9</td><td><strong>91</strong></td></tr>
+<tr><td>try3</td><td>18</td><td>9</td><td>251</td><td>18</td><td>295</td></tr>
+</tbody>
+</table>
+
+<div class="box blue">
+  <div class="h">两个读数</div>
+  <p>- <strong>try2 的 TLS 段只有 30ms</strong>（≈1 RTT）——TLS 1.2 两轮握手需要 2 RTT 起步，1 RTT 的分段是 TLS 1.3 的特征；公网中位数就是这样，教科书里的"HTTPS 要 4 个 RTT"是保守上界。</p>
+  <p>- <strong>try3 的 TLS 段 251ms</strong>，比正常值多出约 220ms，正好接近 Linux 默认 RTO 下限 200ms——<em>握手阶段丢一个包，就多付一次超时</em>。RTT 账单只算"次数"，丢包税另算，这是两本账。</p>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>四档对照</span>「从输入 URL 到第一个字节回来，网络上发生了什么？」</div>
+  <div class="lv l1"><span class="lb">不及格</span>只知道"会经过 DNS、TCP、HTTP"，说不出段数和量级。</div>
+  <div class="lv l2"><span class="lb">及格</span>能拆出 DNS / TCP 1 RTT / TLS 1~2 RTT / HTTP 1 RTT，知道 TLS 1.3 省一轮。</div>
+  <div class="lv l3"><span class="lb">良好</span>能对比 HTTP/2、HTTP/3 的账单差异，知道 0-RTT 与 QUIC 合并握手的原理。</div>
+  <div class="lv l4"><span class="lb">优秀</span>能算出丢包对账单的放大（RTO 200ms 税），并结合 BDP 说明"握手次数不是全部，窗口和带宽积同样卡首屏"。</div>
+</div>
+
+<h2><span class="n">L1</span>三次握手：为什么不是两次</h2>
+
+<p class="lead">这是网络题的"Hello World"，也是最容易被追问到哑火的一题。背"可靠传输需要三次"不够——面试官要的是<strong>反例</strong>：两次握手会在什么场景下出事。</p>
+
+<h3>两个不可省略的理由</h3>
+
+<div class="grid2">
+  <div class="card r">
+    <div class="t">① 历史重复 SYN 的防护</div>
+    <div class="d">网络里滞留的旧 SYN 重传到服务端，若只用两次握手，服务端单方面就建立连接并分配资源，而客户端早已放弃——服务端挂着一个"幽灵连接"等永远不来的数据。三次握手让服务端的 SYN-ACK 必须被客户端确认，客户端不应答，连接就建立不起来。</div>
+  </div>
+  <div class="card b">
+    <div class="t">② 双方初始序列号必须互相确认</div>
+    <div class="d">TCP 的可靠传输建立在"序号 + 累计确认"上。双方各自随机生成 ISN（Initial Sequence Number），必须让对方知道。第三次握手（客户端的 ACK）= 客户端确认了服务端的 ISN；前两次已经让服务端确认了客户端的 ISN。少一次，就有一方的 ISN 处于"我说了但不知道你收到没有"的状态。</div>
+  </div>
+</div>
+
+<p>为什么不是四次？因为第二步（SYN-ACK）本身就是"应答 + 请求"的合并，TCP 把"服务端也有话要说"搭在 SYN-ACK 上一起发了。三次是理论最小值。</p>
+
+<figure>
+<svg viewBox="0 0 900 384" xmlns="http://www.w3.org/2000/svg" role="img">
+  <!-- columns -->
+  <text x="150" y="36" text-anchor="middle" font-size="13" font-weight="800" fill="#1a5fb4">客户端</text>
+  <text x="430" y="36" text-anchor="middle" font-size="13" font-weight="800" fill="#c62828">服务端</text>
+  <line x1="150" y1="48" x2="150" y2="268" stroke="#1a5fb4" stroke-width="2"/>
+  <line x1="430" y1="48" x2="430" y2="268" stroke="#c62828" stroke-width="2"/>
+  <!-- SYN -->
+  <text x="290" y="82" text-anchor="middle" font-size="11.5" fill="#1a1d21">SYN=1, seq=x</text>
+  <polygon points="158,96 414,96 414,90 432,101 414,112 414,106 158,106" fill="#1a5fb4"/>
+  <!-- SYN-ACK -->
+  <text x="290" y="142" text-anchor="middle" font-size="11.5" fill="#1a1d21">SYN=1, ACK=1, seq=y, ack=x+1</text>
+  <polygon points="422,156 166,156 166,150 148,161 166,172 166,166 422,166" fill="#c62828"/>
+  <!-- ACK -->
+  <text x="290" y="202" text-anchor="middle" font-size="11.5" fill="#1a1d21">ACK=1, seq=x+1, ack=y+1</text>
+  <polygon points="158,216 414,216 414,210 432,221 414,232 414,226 158,226" fill="#1a5fb4"/>
+  <!-- established brackets -->
+  <rect x="96" y="248" width="108" height="26" rx="6" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="150" y="266" text-anchor="middle" font-size="11" fill="#1e7d3c">ESTABLISHED</text>
+  <rect x="376" y="248" width="108" height="26" rx="6" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="430" y="266" text-anchor="middle" font-size="11" fill="#1e7d3c">ESTABLISHED</text>
+  <!-- right panel -->
+  <rect x="540" y="52" width="336" height="240" rx="9" fill="#fff" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="558" y="78" font-size="12.5" font-weight="800" fill="#c62828">两次握手会出什么事</text>
+  <text x="558" y="106" font-size="11" fill="#3d454e">滞留的旧 SYN 重传到达服务端：</text>
+  <text x="558" y="130" font-size="11" fill="#3d454e">两次握手 → 服务端单方 ESTABLISHED</text>
+  <text x="558" y="152" font-size="11" fill="#3d454e">（幽灵连接占资源，还可能串到新会话）</text>
+  <text x="558" y="182" font-size="11" fill="#3d454e">三次握手 → 客户端不回 ACK，连接建立</text>
+  <text x="558" y="204" font-size="11" fill="#3d454e">失败，服务端随即释放半连接。</text>
+  <text x="558" y="234" font-size="11" fill="#3d454e">另：ISN 随机化（防序列号预测攻击）</text>
+  <text x="558" y="256" font-size="11" fill="#3d454e">也依赖第三次握手把双方序号钉死。</text>
+  <!-- bottom: queues -->
+  <rect x="60" y="306" width="380" height="52" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="80" y="328" font-size="11.5" font-weight="700" fill="#9a6400">半连接队列（SYN queue）</text>
+  <text x="80" y="348" font-size="10.5" fill="#3d454e">SYN_RECV 状态 · tcp_max_syn_backlog · SYN flood 的打击面</text>
+  <rect x="470" y="306" width="380" height="52" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="490" y="328" font-size="11.5" font-weight="700" fill="#1a5fb4">全连接队列（accept queue）</text>
+  <text x="490" y="348" font-size="10.5" fill="#3d454e">握手完成待 accept() · min(somaxconn, backlog)</text>
+</svg>
+<figcaption><b>图 2</b> · 三次握手与两条队列：每次握手都会在服务端留下两笔痕迹——半连接队列等第三次 ACK，全连接队列等应用 <code>accept()</code>。两条队列的长度参数就是 SYN flood 与 backlog 调优的主角。</figcaption>
+</figure>
+
+<h3>Java 视角：一行 connect 的背后</h3>
+
+<pre data-lang="Java"><code><span class="c">// 一行 connect() = 一次完整的三次握手；失败会抛 IOException/SocketTimeoutException</span>
+Socket s = <span class="k">new</span> Socket();
+s.connect(<span class="k">new</span> InetSocketAddress(<span class="s">"10.0.0.8"</span>, <span class="num">3306</span>), <span class="num">3000</span>);  <span class="c">// 3s 超时只管 connect 阶段</span>
+<span class="c">// 连接池复用的正是这条已建好的 TCP 连接——见 31 期：建连 4 个 RTT 是池化的头号理由</span></code></pre>
+
+<div class="box amber">
+  <div class="h">SYN flood 与 syncookies</div>
+  <p>- 攻击者狂发 SYN 不回第三次 ACK，半连接队列被占满，正常用户的 SYN 进不来。<code>net.ipv4.tcp_syncookies=1</code>（Linux 默认开启）在队列将满时把状态编码进 SYN-ACK 的序列号里，不再占队列空间——代价是丢失部分 TCP 选项，且无法防御已经完成握手的攻击。</p>
+  <p>- 面试区分点：<em>SYN flood 打的是半连接队列；accept 队列溢出（应用 accept 太慢）的症状是客户端偶发 connect 超时，抓包能看到服务端回 RST 或 SYN 重传</em>。</p>
+</div>
+
+<h2><span class="n">L2</span>四次挥手与 TIME_WAIT：2MSL 的两笔账</h2>
+
+<p class="lead">握手三次、挥手四次，多出来的那一次源于 TCP 是<strong>全双工</strong>：两个方向各自关闭，FIN 和 ACK 不能像 SYN-ACK 那样合并（服务端可能还有数据没发完）。真正值钱的考点在关闭之后——<strong>TIME_WAIT 状态吃掉多少 QPS</strong>。</p>
+
+<h3>四次挥手的时序与 2MSL</h3>
+
+<figure>
+<svg viewBox="0 0 900 412" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="150" y="36" text-anchor="middle" font-size="13" font-weight="800" fill="#1a5fb4">客户端（主动关闭）</text>
+  <text x="430" y="36" text-anchor="middle" font-size="13" font-weight="800" fill="#c62828">服务端</text>
+  <line x1="150" y1="48" x2="150" y2="252" stroke="#1a5fb4" stroke-width="2"/>
+  <line x1="430" y1="48" x2="430" y2="252" stroke="#c62828" stroke-width="2"/>
+  <!-- FIN -->
+  <text x="290" y="80" text-anchor="middle" font-size="11.5" fill="#1a1d21">FIN=1, seq=u（我要关了）</text>
+  <polygon points="158,94 414,94 414,88 432,99 414,110 414,104 158,104" fill="#1a5fb4"/>
+  <!-- ACK -->
+  <text x="290" y="134" text-anchor="middle" font-size="11.5" fill="#1a1d21">ACK=1, ack=u+1（收到，但我还没发完）</text>
+  <polygon points="422,148 166,148 166,142 148,153 166,164 166,158 422,158" fill="#c62828"/>
+  <!-- FIN2 -->
+  <text x="290" y="188" text-anchor="middle" font-size="11.5" fill="#1a1d21">FIN=1, seq=w（我也关了）</text>
+  <polygon points="422,202 166,202 166,196 148,207 166,218 166,212 422,212" fill="#c62828"/>
+  <!-- ACK2 -->
+  <text x="290" y="242" text-anchor="middle" font-size="11.5" fill="#1a1d21">ACK=1, ack=w+1（好的，进入 TIME_WAIT）</text>
+  <polygon points="158,256 414,256 414,250 432,261 414,272 414,266 158,266" fill="#1a5fb4"/>
+  <!-- TIME_WAIT bar -->
+  <rect x="88" y="292" width="240" height="34" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="208" y="314" text-anchor="middle" font-size="12" font-weight="800" fill="#9a6400">TIME_WAIT 2MSL</text>
+  <text x="352" y="314" font-size="11" fill="#3d454e">Linux 60s ｜ 本机实测约 120s</text>
+  <!-- right panel -->
+  <rect x="560" y="52" width="320" height="240" rx="9" fill="#fff" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="578" y="78" font-size="12.5" font-weight="800" fill="#9a6400">2MSL 的两个作用</text>
+  <text x="578" y="106" font-size="11" fill="#3d454e">① 保证最后那个 ACK 可靠到达：</text>
+  <text x="578" y="128" font-size="11" fill="#3d454e">若丢失，服务端会重传 FIN，仍在</text>
+  <text x="578" y="150" font-size="11" fill="#3d454e">TIME_WAIT 的客户端能再 ACK 一次。</text>
+  <text x="578" y="180" font-size="11" fill="#3d454e">② 让旧报文在网络中消亡：</text>
+  <text x="578" y="202" font-size="11" fill="#3d454e">2MSL 后才允许复用四元组，防止</text>
+  <text x="578" y="224" font-size="11" fill="#3d454e">迟到的旧数据串进新连接。</text>
+  <text x="578" y="256" font-size="11" fill="#6b7683">MSL = 报文最大生存时间（协议假设）</text>
+  <!-- bottom: measured account -->
+  <rect x="60" y="344" width="820" height="52" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="80" y="366" font-size="11.5" font-weight="700" fill="#1a5fb4">本机实测端口账（exp37）</text>
+  <text x="80" y="386" font-size="10.5" fill="#3d454e">300 个短连接（先 recv 再 close）→ 立刻堆出 302 个 TIME_WAIT；动态端口池 1024-15000 共 13977 个；13977 ÷ 120s ≈ 116 连接/秒的排空上限</text>
+</svg>
+<figcaption><b>图 3</b> · 四次挥手与 TIME_WAIT 账单：主动关闭方要抱着四元组等 2MSL。本机实测 300 个短连接瞬间堆出 302 个 TIME_WAIT——<b>建连速率 2485/秒，排空上限 116/秒，差 21 倍</b>，这就是短连接风暴下端口耗尽的算术。</figcaption>
+</figure>
+
+<h3>TIME_WAIT 过多 vs CLOSE_WAIT 过多：两种病，别治反了</h3>
+
+<table>
+<thead><tr><th>状态</th><th>谁停留在此</th><th>含义</th><th>过多说明</th><th>治理方向</th></tr></thead>
+<tbody>
+<tr><td><code>TIME_WAIT</code></td><td>主动关闭方</td><td>正常收尾，等 2MSL</td><td>短连接太多 / 端口池太小</td><td>连接池复用、长连接、让对端主动关</td></tr>
+<tr><td><code>CLOSE_WAIT</code></td><td>被动关闭方</td><td>收到 FIN 但应用没调 close()</td><td><strong>程序泄漏，连接没关</strong></td><td>查代码：流没关、连接池没还、异常路径漏 close</td></tr>
+<tr><td><code>FIN_WAIT_2</code></td><td>主动关闭方</td><td>等对方 FIN</td><td>对端不关连接（对端泄漏）</td><td>给 socket 设读超时，推动对端关闭</td></tr>
+<tr><td><code>SYN_RECV</code></td><td>服务端</td><td>半连接</td><td>半连接队列受攻击或太小</td><td>syncookies、调 tcp_max_syn_backlog</td></tr>
+</tbody>
+</table>
+
+<div class="box red">
+  <div class="h">实测彩蛋：不读数据就 close，根本不进 TIME_WAIT</div>
+  <p>- 第一轮实验里客户端收下数据后直接 <code>close()</code> → 300 个连接全部进 TIME_WAIT；第二轮观测脚本让客户端<strong>不读</strong>服务端发来的数据就 <code>close()</code>，netstat 里始终找不到 TIME_WAIT——因为内核直接发 <strong>RST</strong>（"你还有数据没读，我摔门"），连接被重置，不走四次挥手。</p>
+  <p>- 这就是 <code>HttpURLConnection</code> 不读完 body 就复用/关闭时偶发 connection reset 的根源之一：<em>优雅关闭的前提是把数据读干净</em>。</p>
+</div>
+
+<h3>端口耗尽的数学</h3>
+
+<ul>
+  <li><strong>本机（Windows）实测</strong>：动态端口 1024~15000 共 13,977 个，TIME_WAIT 约 120s → 同一目的地的短连接天花板 ≈ <strong>116 次/秒</strong>。</li>
+  <li><strong>Linux 默认</strong>：<code>ip_local_port_range = 32768 60999</code> 共 28,232 个，2MSL = 60s → 天花板 ≈ <strong>470 次/秒</strong>。</li>
+  <li>对照：本期实测 loopback 建连速率 2,485 次/秒（300 个连接用了 121ms）。<em>建连速度是排空速度的 20 倍以上</em>，压测机自己先把端口打光，是压测数据"后半程全超时"的经典假象。</li>
+  <li>解法优先级：<strong>复用连接（池）&gt; 长连接 &gt; 扩端口池 &gt; tcp_tw_reuse（仅对客户端发起的连接安全）</strong>。服务端大量 TIME_WAIT 反而少见——除非服务端主动关连接。</li>
+</ul>
+
+<pre data-lang="Shell"><code><span class="c"># 排查：按状态统计连接数（Linux 用 ss 更快）</span>
+<span class="k">netstat</span> -an | <span class="k">awk</span> <span class="s">'{print $NF}'</span> | <span class="k">sort</span> | <span class="k">uniq</span> -c | <span class="k">sort</span> -rn | <span class="k">head</span>
+<span class="k">ss</span> -ant | <span class="k">awk</span> <span class="s">'NR>1{print $1}'</span> | <span class="k">sort</span> | <span class="k">uniq</span> -c
+
+<span class="c"># Linux 端口池与排空</span>
+<span class="k">sysctl</span> net.ipv4.ip_local_port_range      <span class="c"># 端口池</span>
+<span class="k">sysctl</span> net.ipv4.tcp_tw_reuse             <span class="c"># 允许复用 TIME_WAIT（客户端侧安全）</span>
+<span class="k">sysctl</span> net.ipv4.tcp_max_tw_buckets        <span class="c"># TIME_WAIT 上限（超过直接销毁，防内存打爆）</span></code></pre>
+
+<h2><span class="n">L3</span>可靠传输三件套：滑动窗口、快重传、SACK</h2>
+
+<p class="lead">TCP 靠什么"不丢、不乱、不重"？校验和、序号、确认、重传是地基；<strong>滑动窗口</strong>解决停等的吞吐问题；<strong>快重传</strong>解决"等超时太慢"；<strong>SACK</strong>解决"重传整段浪费带宽"。三件套的共同目标：<em>把丢包恢复的代价从 RTO 压缩到 RTT</em>。</p>
+
+<figure>
+<svg viewBox="0 0 900 348" xmlns="http://www.w3.org/2000/svg" role="img">
+  <!-- top: sliding window -->
+  <text x="60" y="34" font-size="12" font-weight="800" fill="#1a5fb4">发送方窗口（大小 5）</text>
+  <rect x="60" y="48" width="66" height="30" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="93" y="68" text-anchor="middle" font-size="10.5" fill="#1e7d3c">已确认</text>
+  <rect x="126" y="48" width="66" height="30" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="159" y="68" text-anchor="middle" font-size="10.5" fill="#1e7d3c">已确认</text>
+  <rect x="192" y="48" width="66" height="30" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="225" y="68" text-anchor="middle" font-size="10.5" fill="#1e7d3c">已确认</text>
+  <rect x="258" y="42" width="332" height="42" rx="6" fill="none" stroke="#c62828" stroke-width="2" stroke-dasharray="6 3"/>
+  <rect x="264" y="48" width="66" height="30" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="297" y="68" text-anchor="middle" font-size="10.5" fill="#1a5fb4">在途 1</text>
+  <rect x="330" y="48" width="66" height="30" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="363" y="68" text-anchor="middle" font-size="10.5" fill="#1a5fb4">在途 2</text>
+  <rect x="396" y="48" width="66" height="30" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="429" y="68" text-anchor="middle" font-size="10.5" fill="#1a5fb4">在途 3</text>
+  <rect x="462" y="48" width="66" height="30" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="495" y="68" text-anchor="middle" font-size="10.5" fill="#1a5fb4">在途 4</text>
+  <rect x="528" y="48" width="66" height="30" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="561" y="68" text-anchor="middle" font-size="10.5" fill="#1a5fb4">在途 5</text>
+  <rect x="600" y="48" width="66" height="30" fill="#eef2f6" stroke="#6b7683" stroke-width="1.5"/>
+  <text x="633" y="68" text-anchor="middle" font-size="10.5" fill="#6b7683">未发</text>
+  <rect x="666" y="48" width="66" height="30" fill="#eef2f6" stroke="#6b7683" stroke-width="1.5"/>
+  <text x="699" y="68" text-anchor="middle" font-size="10.5" fill="#6b7683">未发</text>
+  <text x="760" y="68" font-size="11" fill="#c62828">窗口前沿随 ACK 前滑</text>
+  <!-- bottom: fast retransmit timeline -->
+  <text x="60" y="132" font-size="12" font-weight="800" fill="#1a5fb4">快重传：3 个重复 ACK 就动手</text>
+  <rect x="60" y="150" width="100" height="26" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="110" y="168" text-anchor="middle" font-size="10.5" fill="#c62828">包 3 丢了</text>
+  <rect x="196" y="150" width="86" height="26" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="239" y="168" text-anchor="middle" font-size="10.5" fill="#1a5fb4">ACK 2</text>
+  <rect x="290" y="150" width="86" height="26" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="333" y="168" text-anchor="middle" font-size="10.5" fill="#1a5fb4">ACK 2</text>
+  <rect x="384" y="150" width="86" height="26" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="427" y="168" text-anchor="middle" font-size="10.5" fill="#1a5fb4">ACK 2</text>
+  <polygon points="482,163 554,163 554,157 572,168 554,179 554,173 482,173" fill="#1e7d3c"/>
+  <rect x="572" y="150" width="120" height="26" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="632" y="168" text-anchor="middle" font-size="10.5" fill="#1e7d3c">重传包 3</text>
+  <text x="710" y="168" font-size="10.5" fill="#1e7d3c">≈3 RTT 恢复</text>
+  <!-- comparison bars -->
+  <text x="60" y="222" font-size="11.5" font-weight="700" fill="#3d454e">恢复代价对照（50ms RTT）</text>
+  <rect x="60" y="238" width="300" height="24" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="210" y="255" text-anchor="middle" font-size="10.5" fill="#1e7d3c">快重传：3 RTT = 150ms</text>
+  <rect x="60" y="272" width="480" height="24" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="300" y="289" text-anchor="middle" font-size="10.5" fill="#c62828">超时重传：≥ RTO = 200ms 起步（Linux min RTO）</text>
+  <text x="560" y="289" font-size="10.5" fill="#3d454e">RTO 还会指数退避翻倍</text>
+  <!-- SACK note -->
+  <rect x="60" y="308" width="820" height="28" rx="6" fill="#eef2f6"/>
+  <text x="80" y="327" font-size="10.5" fill="#3d454e">SACK（RFC 2018）：接收方在 ACK 里带上"我已收到的区间"，发送方只重传缺口——与滑动窗口、快重传并列为高延迟链路三件套。</text>
+</svg>
+<figcaption><b>图 4</b> · 滑动窗口与快重传：窗口让发送方"先欠着账"批量发；3 个重复 ACK 是"后面的数据都到了，就你丢了"的信号，立刻重传，比傻等 RTO 快 30%~80%。</figcaption>
+</figure>
+
+<div class="box green">
+  <div class="h">面试一句话锚点</div>
+  <p>- 停等协议吞吐 = 1 MSS / RTT；滑动窗口吞吐 = 窗口 / RTT。<strong>吞吐上限永远是 min(窗口, BDP) / RTT</strong>——L4 的 BDP 就是这条不等式的天花板。</p>
+  <p>- 超时重传是"最后兜底"，快重传是"快速路径"。RTO 按 Jacobson 算法自适应（SRTT + 4×RTTVAR），但有 200ms 下限——这就是教科书"丢一个包至少慢 200ms"的出处。</p>
+</div>
+
+<h2><span class="n">L4</span>拥塞控制四阶段与 BDP 天花板</h2>
+
+<p class="lead">可靠传输管的是"对端收到没有"，拥塞控制管的是"网络扛不扛得住"。四个阶段听着抽象，其实就两条曲线：<strong>慢启动指数爬坡 → 拥塞避免线性爬坡 → 丢包后改道</strong>。而所有爬坡的终点，是一条叫 BDP 的天花板。</p>
+
+<h3>四个阶段与两个丢包信号</h3>
+
+<table>
+<thead><tr><th>阶段</th><th>cwnd 行为</th><th>触发</th><th>记忆点</th></tr></thead>
+<tbody>
+<tr><td>慢启动</td><td>每 RTT 翻倍（指数）</td><td>连接开始 / 超时后</td><td>10→20→40→80，每 RTT 乘 2</td></tr>
+<tr><td>拥塞避免</td><td>每 RTT +1 MSS（线性）</td><td>cwnd 达到 ssthresh</td><td>从"飙"切到"爬"</td></tr>
+<tr><td>快恢复</td><td>3 dup ACK → ssthresh=cwnd/2，cwnd 减半后继续线性</td><td>收到 3 个重复 ACK</td><td>轻微丢包，不回 1</td></tr>
+<tr><td>超时重传</td><td>cwnd 回 1 MSS，ssthresh=cwnd/2</td><td>RTO 到期</td><td>重度信号，推倒重来</td></tr>
+</tbody>
+</table>
+
+<figure>
+<svg viewBox="0 0 900 402" xmlns="http://www.w3.org/2000/svg" role="img">
+  <!-- left panel: textbook curve (linear-ish) -->
+  <text x="46" y="30" font-size="12" font-weight="800" fill="#1a5fb4">教科书曲线：指数 → 线性 → 丢包改道</text>
+  <line x1="46" y1="330" x2="430" y2="330" stroke="#3d454e" stroke-width="1.5"/>
+  <line x1="46" y1="52" x2="46" y2="330" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="30" y="60" font-size="10" fill="#6b7683" text-anchor="end">cwnd</text>
+  <text x="420" y="350" font-size="10" fill="#6b7683">RTT 序号</text>
+  <!-- slow start exponential: 10,20,40,80,160 -> y = 330 - cwnd*1.1 -->
+  <polyline points="60,319 100,308 140,286 180,242 220,154" fill="none" stroke="#1a5fb4" stroke-width="2.5"/>
+  <!-- congestion avoidance linear 160->240 -->
+  <polyline points="220,154 260,145 300,136 340,127 380,118" fill="none" stroke="#1e7d3c" stroke-width="2.5"/>
+  <!-- 3dupACK halve 240->120 -->
+  <polyline points="380,118 392,198" fill="none" stroke="#c62828" stroke-width="2.5"/>
+  <polyline points="392,198 430,189" fill="none" stroke="#1e7d3c" stroke-width="2.5"/>
+  <circle cx="380" cy="118" r="4" fill="#c62828"/>
+  <circle cx="392" cy="198" r="4" fill="#c62828"/>
+  <text x="330" y="106" font-size="10" fill="#c62828">3 dup ACK → 减半</text>
+  <text x="232" y="124" font-size="10" fill="#1e7d3c">拥塞避免 +1/RTT</text>
+  <text x="60" y="352" font-size="10" fill="#1a5fb4">慢启动 2x/RTT</text>
+  <text x="60" y="386" font-size="10.5" fill="#6b7683">超时（未画）更狠：cwnd 直接回 1，ssthresh 减半</text>
+  <!-- right panel: log scale BDP -->
+  <text x="500" y="30" font-size="12" font-weight="800" fill="#9a6400">对数视角：填满 BDP 要几个 RTT</text>
+  <line x1="520" y1="330" x2="880" y2="330" stroke="#3d454e" stroke-width="1.5"/>
+  <line x1="520" y1="52" x2="520" y2="330" stroke="#3d454e" stroke-width="1.5"/>
+  <!-- BDP line: 428 MSS -->
+  <line x1="520" y1="120" x2="880" y2="120" stroke="#c62828" stroke-width="1.5" stroke-dasharray="7 4"/>
+  <text x="530" y="112" font-size="10.5" fill="#c62828">BDP = 1Gbps x 50ms = 6.25MB ≈ 428 MSS</text>
+  <!-- staircase 10,20,40,80,160,320,640 (log2 scale: y=330-(log2(v)-3)*40) -->
+  <!-- 10->3.32: y=317; 20->4.32: y=277; 40->5.32: y=237; 80->6.32: y=197; 160->7.32: y=157; 320->8.32: y=117; 640->9.32: y=77 -->
+  <polyline points="540,317 600,277 660,237 720,197 780,157 840,117 880,97" fill="none" stroke="#9a6400" stroke-width="2.5"/>
+  <circle cx="540" cy="317" r="3.5" fill="#9a6400"/>
+  <circle cx="600" cy="277" r="3.5" fill="#9a6400"/>
+  <circle cx="660" cy="237" r="3.5" fill="#9a6400"/>
+  <circle cx="720" cy="197" r="3.5" fill="#9a6400"/>
+  <circle cx="780" cy="157" r="3.5" fill="#9a6400"/>
+  <circle cx="840" cy="117" r="3.5" fill="#9a6400"/>
+  <text x="548" y="332" font-size="9.5" fill="#6b7683">10</text>
+  <text x="664" y="252" font-size="9.5" fill="#6b7683">40</text>
+  <text x="784" y="172" font-size="9.5" fill="#6b7683">160</text>
+  <text x="832" y="106" font-size="9.5" fill="#6b7683">320</text>
+  <!-- crossing marker between 320(117) and 640(97) at 428 -> y≈105 -->
+  <circle cx="852" cy="105" r="6" fill="none" stroke="#c62828" stroke-width="2"/>
+  <text x="560" y="368" font-size="10.5" fill="#9a6400">IW=10 MSS 出发，log2(428/10)≈5.4 个 RTT 后撞到 BDP 线</text>
+  <text x="620" y="388" font-size="10.5" fill="#3d454e">50ms RTT 下 = 270ms 才跑满 1Gbps——首传天生吃亏</text>
+</svg>
+<figcaption><b>图 5</b> · 左：拥塞窗口的三段人生（指数爬坡、线性爬坡、丢包减半）。右：换成对数轴，慢启动变成一条直线，与 BDP 天花板的交点就是"跑满带宽需要的 RTT 数"。<b>窗口不够大，带宽再高也吃不满</b>——这是 BDP 的全部意义。</figcaption>
+</figure>
+
+<h3>BDP：为什么 64KB 窗口只够跑 10.5Mbps</h3>
+
+<ul>
+  <li><strong>BDP（Bandwidth-Delay Product）= 带宽 × RTT</strong> = 链路上"在途字节的最大值"。1Gbps × 50ms = 6.25MB。</li>
+  <li>吞吐 ≤ 窗口 ÷ RTT。老协议窗口 64KB（未开窗口缩放时 16 位字段）：65535×8 ÷ 0.05s ≈ <strong>10.5Mbps</strong>——百兆网都喂不饱。</li>
+  <li>窗口缩放选项（RFC 7323，<code>tcp_window_scaling</code>，Linux 默认开）把窗口扩到 GB 级，才让"长肥管道"（高带宽高延迟）有意义。</li>
+  <li>推论：跨国链路（RTT 200ms）想跑满 1Gbps，BDP = 25MB，<em>任何滑动窗口协议的窗口都必须 ≥ 25MB</em>；这正是 QUIC 把流量控制做得更细、HTTP/2 要做流级窗口的原因。</li>
+</ul>
+
+<div class="box purple">
+  <div class="h">CUBIC 与 BBR：现代拥塞控制一句话</div>
+  <p>- Linux 默认 <strong>CUBIC</strong>（2.6.19+）：窗口增长是三次函数，恢复更激进、对长肥管道更友好——面试说"Linux 默认是 Reno"就是过时答案。</p>
+  <p>- <strong>BBR</strong>（Google）：不用丢包当信号，直接估计带宽和 RTT（两个模型），把窗口顶在 BDP 上。丢包敏感的 Wi-Fi/跨国链路收益最大。</p>
+</div>
+
+<h2><span class="n">L5</span>粘包拆包：字节流没有消息边界</h2>
+
+<p class="lead">"TCP 粘包"这个说法本身就有误导：<strong>TCP 从来就没承诺过消息边界</strong>——它是字节流，"包"是应用自己的概念。两条消息挤进一个报文段（粘包）或一条消息被切成两段（拆包），都是同一枚硬币的两面：<em>定界是应用层的责任</em>。</p>
+
+<figure>
+<svg viewBox="0 0 900 396" xmlns="http://www.w3.org/2000/svg" role="img">
+  <!-- top: byte stream -->
+  <text x="60" y="30" font-size="12" font-weight="800" fill="#1a5fb4">应用写了 3 条消息（各 20B），线上长什么样</text>
+  <rect x="60" y="44" width="66" height="30" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="93" y="64" text-anchor="middle" font-size="10.5" fill="#1a5fb4">msg A</text>
+  <rect x="126" y="44" width="66" height="30" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="159" y="64" text-anchor="middle" font-size="10.5" fill="#1a5fb4">msg B</text>
+  <rect x="192" y="44" width="66" height="30" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="225" y="64" text-anchor="middle" font-size="10.5" fill="#1a5fb4">msg C</text>
+  <text x="280" y="64" font-size="11" fill="#6b7683">3 次 write()</text>
+  <!-- arrow -->
+  <polygon points="380,59 442,59 442,53 460,64 442,75 442,69 380,69" fill="#3d454e"/>
+  <!-- wire -->
+  <rect x="460" y="40" width="180" height="38" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="550" y="64" text-anchor="middle" font-size="10.5" fill="#c62828">A+B 合并（粘包）</text>
+  <rect x="640" y="40" width="120" height="38" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="700" y="64" text-anchor="middle" font-size="10.5" fill="#9a6400">C 前半段</text>
+  <rect x="760" y="40" width="80" height="38" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="800" y="64" text-anchor="middle" font-size="10.5" fill="#9a6400">C 后半</text>
+  <text x="460" y="100" font-size="10.5" fill="#6b7683">同一条 TCP 字节流：边界不可见，收方必须自己定界</text>
+  <!-- three framing solutions -->
+  <text x="60" y="140" font-size="12" font-weight="800" fill="#1e7d3c">三种定界法</text>
+  <rect x="60" y="154" width="252" height="72" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="76" y="178" font-size="11" font-weight="700" fill="#1e7d3c">固定长度</text>
+  <text x="76" y="200" font-size="10" fill="#3d454e">每条消息定长（如 256B）</text>
+  <text x="76" y="216" font-size="10" fill="#3d454e">简单，但有填充浪费</text>
+  <rect x="328" y="154" width="252" height="72" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="344" y="178" font-size="11" font-weight="700" fill="#1e7d3c">分隔符</text>
+  <text x="344" y="200" font-size="10" fill="#3d454e">如 HTTP 头部的 CRLF、文本协议</text>
+  <text x="344" y="216" font-size="10" fill="#3d454e">要转义分隔符本身，成本高</text>
+  <rect x="596" y="154" width="252" height="72" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="612" y="178" font-size="11" font-weight="700" fill="#1e7d3c">长度前缀（推荐）</text>
+  <text x="612" y="200" font-size="10" fill="#3d454e">4B 长度 + body，如 gRPC/MySQL</text>
+  <text x="612" y="216" font-size="10" fill="#3d454e">读满 N 字节才交付（Netty 的做法）</text>
+  <!-- Nagle + delayed ACK timeline -->
+  <text x="60" y="272" font-size="12" font-weight="800" fill="#c62828">Nagle x 延迟 ACK：RPC 慢 40ms 的经典来源</text>
+  <line x1="60" y1="316" x2="840" y2="316" stroke="#3d454e" stroke-width="1.5"/>
+  <rect x="80" y="296" width="46" height="16" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="103" y="308" text-anchor="middle" font-size="9" fill="#1a5fb4">1B write</text>
+  <rect x="150" y="296" width="200" height="16" fill="#fdeceb" stroke="#c62828" stroke-width="1"/>
+  <text x="250" y="308" text-anchor="middle" font-size="9" fill="#c62828">等 ACK（Nagle 抑制第二笔小写）</text>
+  <rect x="350" y="296" width="240" height="16" fill="#fdf4e3" stroke="#9a6400" stroke-width="1"/>
+  <text x="470" y="308" text-anchor="middle" font-size="9" fill="#9a6400">延迟 ACK 计时器 40ms</text>
+  <polygon points="602,304 654,304 654,298 672,309 654,320 654,314 602,314" fill="#1e7d3c"/>
+  <rect x="672" y="296" width="90" height="16" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1"/>
+  <text x="717" y="308" text-anchor="middle" font-size="9" fill="#1e7d3c">ACK 到达</text>
+  <text x="80" y="345" font-size="10.5" fill="#3d454e">收方延迟 ACK 最多 40ms（Linux 默认），发方 Nagle 又等 ACK——两个优化互相踩踏，小包 RPC 每个来回</text>
+  <text x="80" y="363" font-size="10.5" fill="#3d454e">可能白付 40ms。解法一行：socket.setTcpNoDelay(true)，RPC 框架（gRPC/Thrift/Redis 客户端）默认就该开。</text>
+  <text x="80" y="384" font-size="10.5" fill="#6b7683">对照实验 exp37：本机 loopback 下 1 字节写入被合并发送；关掉 Nagle 后每写即发（tcpdump 可见段数变多、单段变小）</text>
+</svg>
+<figcaption><b>图 6</b> · 上：3 次 write 在字节流里的真实样子（粘包+拆包同时发生）。下：Nagle 等 ACK、延迟 ACK 等凑批，两个"好心"叠加出 40ms 税。<b>定界交给协议格式（长度前缀），小包交互关掉 Nagle</b>，是两条正交的解法。</figcaption>
+</figure>
+
+<pre data-lang="Java"><code><span class="c">// 定界：长度前缀（Netty LengthFieldBasedFrameDecoder 的手写等价物）</span>
+DataInputStream <span class="k">in</span> = <span class="k">new</span> DataInputStream(socket.getInputStream());
+<span class="k">int</span> len = <span class="k">in</span>.readInt();               <span class="c">// 4 字节长度头</span>
+<span class="k">byte</span>[] body = <span class="k">new</span> <span class="k">byte</span>[len];
+<span class="k">in</span>.readFully(body);                  <span class="c">// 读满才返回——拆包在这里被消解</span>
+<span class="k">String</span> msg = <span class="k">new</span> <span class="k">String</span>(body, StandardCharsets.UTF_8);
+
+<span class="c">// 小包 RPC：关掉 Nagle，消灭 40ms 延迟 ACK 税</span>
+socket.setTcpNoDelay(<span class="k">true</span>);          <span class="c">// = TCP_NODELAY</span></code></pre>
+
+<div class="box amber">
+  <div class="h">什么时候不用开 TCP_NODELAY</div>
+  <p>- 大块顺序传输（文件下载、日志上传）：Nagle 帮你攒大包、提高吞吐，关掉反而费 CPU 和包头开销。</p>
+  <p>- 判断标准：<em>如果你的写模式是"小请求→等响应"，开；如果是"连续大块写"，别动它</em>。MySQL 驱动、Redis 客户端、gRPC 全部默认 NODELAY，就是因为它们是前一种。</p>
+</div>
+
+<h2><span class="n">L6</span>HTTP/1.1：keep-alive 与队头阻塞</h2>
+
+<p class="lead">HTTP/1.1（RFC 9112，2022 年升为互联网标准）干对了一件事：<strong>持久连接默认开启</strong>。但它没解决"一个连接上请求必须排队"的问题——这就是队头阻塞（Head-of-Line Blocking），也是此后两代协议全部进化的起点。</p>
+
+<h3>1.1 的三个税</h3>
+
+<div class="grid3">
+  <div class="card r">
+    <div class="t">① 请求串行</div>
+    <div class="d">一个连接同一时刻只能有一对请求-响应在跑。响应 1 慢，响应 2 3 全部排队。管线化（Pipelining）试图解决，但响应必须按序返回，卡一个全卡——<strong>浏览器集体弃用</strong>。</div>
+  </div>
+  <div class="card a">
+    <div class="t">② 头部重复</div>
+    <div class="d">每个请求都带上全套 Cookie、User-Agent、Accept——KB 级头部随每个请求重复发，纯文本格式还不能压缩（压缩有 CRIME/BREACH 类攻击面，1.1 时代不敢压）。</div>
+  </div>
+  <div class="card b">
+    <div class="t">③ 文本解析</div>
+    <div class="d">起始行 + 头部 + 空行 + body 的文本格式，解析有歧义空间（行折叠、大小写、重复头），各实现行为不一——安全和性能的双重税。</div>
+  </div>
+</div>
+
+<p>浏览器的应对是<strong>对同一源开 6 个连接</strong>（Chrome 长期惯例）——用连接数换并行度，代价是 6 份 TCP+TLS 握手、6 份拥塞窗口爬坡。6 这个数字是"并行收益"和"服务器压力"的经验折中，并非协议规定。</p>
+
+<h2><span class="n">L7</span>HTTP/2：多路复用与 HPACK</h2>
+
+<p class="lead">HTTP/2（RFC 9113，2022）把文本协议换成<strong>二进制分帧</strong>：一条 TCP 连接上跑多个 Stream，帧可以交错传输。头部用 HPACK（RFC 7541）压缩——静态表 + 动态表 + 哈夫曼编码，实测头部体积降 50%~90%。</p>
+
+<figure>
+<svg viewBox="0 0 900 340" xmlns="http://www.w3.org/2000/svg" role="img">
+  <!-- left: HTTP/1.1 6 connections -->
+  <rect x="30" y="36" width="400" height="252" rx="9" fill="#fff" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="48" y="62" font-size="12" font-weight="800" fill="#c62828">HTTP/1.1：6 连接 x 串行</text>
+  <rect x="48" y="78" width="70" height="22" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="83" y="93" text-anchor="middle" font-size="9.5" fill="#1a5fb4">req1 resp1</text>
+  <rect x="118" y="78" width="70" height="22" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="153" y="93" text-anchor="middle" font-size="9.5" fill="#1a5fb4">req2 resp2</text>
+  <rect x="188" y="78" width="70" height="22" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="223" y="93" text-anchor="middle" font-size="9.5" fill="#1a5fb4">req3 resp3</text>
+  <text x="280" y="93" font-size="9.5" fill="#6b7683">连接 1</text>
+  <rect x="48" y="112" width="70" height="22" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="83" y="127" text-anchor="middle" font-size="9.5" fill="#1a5fb4">req4</text>
+  <rect x="118" y="112" width="70" height="22" fill="#fdf4e3" stroke="#9a6400" stroke-width="1"/>
+  <text x="153" y="127" text-anchor="middle" font-size="9.5" fill="#9a6400">resp 慢</text>
+  <rect x="188" y="112" width="70" height="22" fill="#eef2f6" stroke="#6b7683" stroke-width="1" stroke-dasharray="4 2"/>
+  <text x="223" y="127" text-anchor="middle" font-size="9.5" fill="#6b7683">被堵</text>
+  <text x="280" y="127" font-size="9.5" fill="#c62828">连接 2：HOL！</text>
+  <rect x="48" y="146" width="364" height="22" fill="#eef2f6"/>
+  <text x="60" y="161" font-size="9.5" fill="#6b7683">连接 3~6：各自排队，连接之间互不帮忙</text>
+  <rect x="48" y="184" width="364" height="22" fill="#fdeceb"/>
+  <text x="60" y="199" font-size="9.5" fill="#c62828">握手成本 x6：6 份 TCP+TLS、6 个 cwnd 各爬各的坡</text>
+  <rect x="48" y="216" width="364" height="22" fill="#fdeceb"/>
+  <text x="60" y="231" font-size="9.5" fill="#c62828">头部成本 x6：每请求重复几 KB，无压缩</text>
+  <text x="48" y="270" font-size="10" fill="#6b7683">队头阻塞层级：请求级（响应必须按序交付）</text>
+  <!-- right: HTTP/2 -->
+  <rect x="462" y="36" width="408" height="252" rx="9" fill="#fff" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="480" y="62" font-size="12" font-weight="800" fill="#1e7d3c">HTTP/2：1 连接 x 多流交错</text>
+  <!-- interleaved frames -->
+  <rect x="480" y="78" width="42" height="22" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="501" y="93" text-anchor="middle" font-size="9" fill="#1a5fb4">s1</text>
+  <rect x="522" y="78" width="42" height="22" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1"/>
+  <text x="543" y="93" text-anchor="middle" font-size="9" fill="#1e7d3c">s2</text>
+  <rect x="564" y="78" width="42" height="22" fill="#fdf4e3" stroke="#9a6400" stroke-width="1"/>
+  <text x="585" y="93" text-anchor="middle" font-size="9" fill="#9a6400">s3</text>
+  <rect x="606" y="78" width="42" height="22" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="627" y="93" text-anchor="middle" font-size="9" fill="#1a5fb4">s1</text>
+  <rect x="648" y="78" width="42" height="22" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1"/>
+  <text x="669" y="93" text-anchor="middle" font-size="9" fill="#1e7d3c">s2</text>
+  <rect x="690" y="78" width="42" height="22" fill="#f2ecfb" stroke="#6a3fa0" stroke-width="1"/>
+  <text x="711" y="93" text-anchor="middle" font-size="9" fill="#6a3fa0">s4</text>
+  <rect x="732" y="78" width="42" height="22" fill="#fdf4e3" stroke="#9a6400" stroke-width="1"/>
+  <text x="753" y="93" text-anchor="middle" font-size="9" fill="#9a6400">s3</text>
+  <rect x="774" y="78" width="42" height="22" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="795" y="93" text-anchor="middle" font-size="9" fill="#1a5fb4">s1</text>
+  <rect x="816" y="78" width="42" height="22" fill="#f2ecfb" stroke="#6a3fa0" stroke-width="1"/>
+  <text x="837" y="93" text-anchor="middle" font-size="9" fill="#6a3fa0">s4</text>
+  <text x="480" y="124" font-size="10" fill="#3d454e">帧级交错：s1~s4 谁的帧先就绪谁先发，不再互相等</text>
+  <rect x="480" y="142" width="372" height="22" fill="#e9f5ec"/>
+  <text x="492" y="157" font-size="9.5" fill="#1e7d3c">握手成本 x1；HPACK 压头部，重复键只传索引</text>
+  <rect x="480" y="174" width="372" height="22" fill="#e9f5ec"/>
+  <text x="492" y="189" font-size="9.5" fill="#1e7d3c">流级 + 连接级双层流量控制（WINDOW_UPDATE）</text>
+  <rect x="480" y="206" width="372" height="22" fill="#fdeceb"/>
+  <text x="492" y="221" font-size="9.5" fill="#c62828">但 TCP 层队头阻塞仍在：一个丢包，所有流一起停</text>
+  <text x="480" y="270" font-size="10" fill="#6b7683">队头阻塞层级：挪到了 TCP 层（见图 8）</text>
+</svg>
+<figcaption><b>图 7</b> · 左：HTTP/1.1 用 6 条连接换并行，代价是 6 倍握手与 6 个队头。右：HTTP/2 一条连接多流交错，请求级队头阻塞消失——但底下还是那一条 TCP 流。</figcaption>
+</figure>
+
+<div class="box blue">
+  <div class="h">HTTP/2 的两个实务细节</div>
+  <p>- <strong>Server Push 已死</strong>：浏览器实现质量差、难以判断"推什么"，Chrome 2022 年起移除，RFC 9113 保留机制但实践共识是别用。面试还答"HTTP/2 有服务端推送所以快"属于过时知识点。</p>
+  <p>- <strong>队头阻塞没有消失，只是下移</strong>：HTTP/2 的流在应用层是并行的，但帧最终都要挤同一条 TCP 字节流。TCP 的可靠传输要求"丢了必须补上，且后续字节等重传"——一个 3 号包丢失，4、5、6 号包即使已到达也交付不了，所有流一起卡。这就是 HTTP/3 的全部动机。</p>
+</div>
+
+<h2><span class="n">L8</span>HTTP/3 与 QUIC：为什么换 UDP</h2>
+
+<p class="lead">HTTP/3（RFC 9114，2022）跑在 QUIC（RFC 9000/9001/9002，2021）上。QUIC 最反直觉的决定是<strong>在 UDP 上重造可靠传输</strong>——不是因为 UDP 可靠，而是因为在内核里改 TCP 的时代结束了。</p>
+
+<h3>为什么必须离开 TCP</h3>
+
+<ul>
+  <li><strong>中间盒僵化</strong>：NAT、防火墙、负载均衡器二十年来学会了"审查 TCP"，遇到不认识的 TCP 选项就丢弃或改写。TCP Fast Open 部署十年渗透率仍不理想，MPTCP 同理。<em>UDP 很少被这样处理</em>——协议演进权回到了端系统手里。</li>
+  <li><strong>内核迭代慢</strong>：TCP 的拥塞控制、丢包恢复烧在内核里，升级要等操作系统发行版。QUIC 在用户态（哪怕 Java 侧用 Netty/quiche 绑定），按周迭代。</li>
+  <li><strong>握手与加密不可分</strong>：QUIC 把 TLS 1.3 握手嵌进传输握手（RFC 9001），1 个 RTT 就绪，恢复会话可 0-RTT——TCP+TLS 做不到"合并"，因为 TCP 不知道 TLS 的存在。</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 900 348" xmlns="http://www.w3.org/2000/svg" role="img">
+  <!-- left: H2 over TCP -->
+  <rect x="30" y="34" width="410" height="228" rx="9" fill="#fff" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="48" y="60" font-size="12" font-weight="800" fill="#c62828">HTTP/2 over TCP：一条字节流</text>
+  <rect x="48" y="84" width="374" height="40" rx="6" fill="#eef2f6" stroke="#6b7683" stroke-width="1.5"/>
+  <rect x="58" y="92" width="64" height="24" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="90" y="108" text-anchor="middle" font-size="9" fill="#1a5fb4">流1 帧</text>
+  <rect x="126" y="92" width="64" height="24" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="158" y="108" text-anchor="middle" font-size="9" fill="#c62828">丢包!</text>
+  <rect x="194" y="92" width="64" height="24" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1"/>
+  <text x="226" y="108" text-anchor="middle" font-size="9" fill="#1e7d3c">流2 帧</text>
+  <rect x="262" y="92" width="64" height="24" fill="#fdf4e3" stroke="#9a6400" stroke-width="1"/>
+  <text x="294" y="108" text-anchor="middle" font-size="9" fill="#9a6400">流3 帧</text>
+  <rect x="330" y="92" width="64" height="24" fill="#f2ecfb" stroke="#6a3fa0" stroke-width="1"/>
+  <text x="362" y="108" text-anchor="middle" font-size="9" fill="#6a3fa0">流4 帧</text>
+  <!-- stall bar -->
+  <rect x="48" y="140" width="374" height="30" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="235" y="160" text-anchor="middle" font-size="10.5" fill="#c62828">重传完成前：流 2、3、4 的已到帧全部不能交付</text>
+  <text x="48" y="202" font-size="10.5" fill="#3d454e">TCP 的字节流语义：缺口后面的一切都被扣住</text>
+  <text x="48" y="228" font-size="10.5" fill="#3d454e">丢包恢复 = 所有流的公共阻塞点</text>
+  <!-- right: H3 over QUIC -->
+  <rect x="462" y="34" width="408" height="228" rx="9" fill="#fff" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="480" y="60" font-size="12" font-weight="800" fill="#1e7d3c">HTTP/3 over QUIC：四条独立流</text>
+  <rect x="480" y="80" width="372" height="24" rx="5" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="492" y="96" font-size="9.5" fill="#1a5fb4">流 1：正常推进</text>
+  <rect x="480" y="110" width="372" height="24" rx="5" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="492" y="126" font-size="9.5" fill="#c62828">流 2：丢包只堵这一条，重传照旧</text>
+  <rect x="480" y="140" width="372" height="24" rx="5" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="492" y="156" font-size="9.5" fill="#1e7d3c">流 3：不受影响，继续交付</text>
+  <rect x="480" y="170" width="372" height="24" rx="5" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="492" y="186" font-size="9.5" fill="#1e7d3c">流 4：不受影响，继续交付</text>
+  <text x="480" y="222" font-size="10.5" fill="#3d454e">每条流独立编号、独立交付，丢包影响域 = 一条流</text>
+  <text x="480" y="248" font-size="10.5" fill="#3d454e">连接迁移：CID 标识连接，换 Wi-Fi/4G 不断线</text>
+  <!-- bottom strip: 0-RTT -->
+  <rect x="60" y="284" width="820" height="46" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="80" y="304" font-size="11" font-weight="700" fill="#9a6400">0-RTT 恢复：请求搭第一个包的车</text>
+  <text x="80" y="322" font-size="10.5" fill="#3d454e">代价：0-RTT 数据可能被重放（Replay），只能用于幂等请求（GET 或带幂等键的写）——与 18 期"幂等"接缝</text>
+</svg>
+<figcaption><b>图 8</b> · 左：HTTP/2 的多路复用死在 TCP 的字节流语义上。右：QUIC 把"可靠、有序"下沉到每条流，丢包影响域从"整个连接"缩到"一条流"。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>维度</th><th>HTTP/1.1</th><th>HTTP/2</th><th>HTTP/3</th></tr></thead>
+<tbody>
+<tr><td>传输</td><td>TCP</td><td>TCP</td><td>QUIC（UDP）</td></tr>
+<tr><td>多路复用</td><td>无（6 连接并行）</td><td>流级复用</td><td>流级复用且流独立</td></tr>
+<tr><td>队头阻塞</td><td>请求级</td><td>TCP 级</td><td>无（流级独立重传）</td></tr>
+<tr><td>头部</td><td>文本、重复、无压缩</td><td>HPACK</td><td>QPACK（RFC 9204，容忍乱序）</td></tr>
+<tr><td>握手</td><td>TCP+TLS 独立</td><td>TCP+TLS 独立</td><td>1-RTT（恢复 0-RTT）</td></tr>
+<tr><td>连接迁移</td><td>不支持（四元组）</td><td>不支持</td><td>支持（Connection ID）</td></tr>
+<tr><td>规范</td><td>RFC 9112</td><td>RFC 9113</td><td>RFC 9114 + QUIC 9000 系列</td></tr>
+</tbody>
+</table>
+
+<div class="box green">
+  <div class="h">面试一句话锚点</div>
+  <p>- HTTP/2 解决的是<strong>应用层</strong>队头阻塞；HTTP/3 解决的是<strong>传输层</strong>队头阻塞。两代问题不是一层的，所以不是"替代关系"而是"接力关系"。</p>
+  <p>- "QUIC 基于 UDP 所以不可靠"是错误答案的典型代表：<em>QUIC 自己实现了丢包检测、重传、拥塞控制（RFC 9002）</em>，可靠语义在每条流上兑现。</p>
+</div>
+
+<h2><span class="n">L9</span>HTTPS 与 TLS 1.3：1-RTT 握手与规范换版</h2>
+
+<p class="lead">TLS 解决三件事：<strong>加密（防窃听）、完整性（防篡改）、认证（防冒充）</strong>。面试常考的演进线是握手轮数：TLS 1.2 要两轮，1.3 压到一轮，恢复会话可以 0 轮。本期还要送一条 2026 年的时效事实——<strong>TLS 1.3 的规范原文已经换版</strong>。</p>
+
+<figure>
+<svg viewBox="0 0 900 372" xmlns="http://www.w3.org/2000/svg" role="img">
+  <!-- left timeline: TLS 1.2 -->
+  <text x="200" y="32" text-anchor="middle" font-size="12" font-weight="800" fill="#c62828">TLS 1.2 完整握手：2 个 RTT</text>
+  <line x1="110" y1="46" x2="110" y2="290" stroke="#1a5fb4" stroke-width="2"/>
+  <line x1="290" y1="46" x2="290" y2="290" stroke="#c62828" stroke-width="2"/>
+  <text x="110" y="62" text-anchor="middle" font-size="10" fill="#1a5fb4">Client</text>
+  <text x="290" y="62" text-anchor="middle" font-size="10" fill="#c62828">Server</text>
+  <polygon points="118,90 274,90 274,84 292,95 274,106 274,100 118,100" fill="#1a5fb4"/>
+  <text x="196" y="82" text-anchor="middle" font-size="9" fill="#3d454e">ClientHello（套件/随机数）</text>
+  <polygon points="282,130 126,130 126,124 108,135 126,146 126,140 282,140" fill="#c62828"/>
+  <text x="196" y="122" text-anchor="middle" font-size="9" fill="#3d454e">ServerHello+证书+SHD</text>
+  <polygon points="118,170 274,170 274,164 292,175 274,186 274,180 118,180" fill="#1a5fb4"/>
+  <text x="196" y="162" text-anchor="middle" font-size="9" fill="#3d454e">密钥交换 + CCS + Finished</text>
+  <polygon points="282,210 126,210 126,204 108,215 126,226 126,220 282,220" fill="#c62828"/>
+  <text x="196" y="202" text-anchor="middle" font-size="9" fill="#3d454e">ChangeCipherSpec+Finished</text>
+  <rect x="112" y="240" width="176" height="26" rx="6" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="200" y="258" text-anchor="middle" font-size="10.5" fill="#c62828">= 2 RTT 才就绪</text>
+  <!-- right timeline: TLS 1.3 -->
+  <text x="620" y="32" text-anchor="middle" font-size="12" font-weight="800" fill="#1e7d3c">TLS 1.3：1 个 RTT，恢复可 0-RTT</text>
+  <line x1="530" y1="46" x2="530" y2="290" stroke="#1a5fb4" stroke-width="2"/>
+  <line x1="710" y1="46" x2="710" y2="290" stroke="#c62828" stroke-width="2"/>
+  <text x="530" y="62" text-anchor="middle" font-size="10" fill="#1a5fb4">Client</text>
+  <text x="710" y="62" text-anchor="middle" font-size="10" fill="#c62828">Server</text>
+  <polygon points="538,90 694,90 694,84 712,95 694,106 694,100 538,100" fill="#1a5fb4"/>
+  <text x="620" y="82" text-anchor="middle" font-size="9" fill="#3d454e">ClientHello+key_share（带公钥）</text>
+  <polygon points="702,130 546,130 546,124 528,135 546,146 546,140 702,140" fill="#c62828"/>
+  <text x="620" y="122" text-anchor="middle" font-size="9" fill="#3d454e">SH+加密扩展+证书+Finished</text>
+  <polygon points="538,170 694,170 694,164 712,175 694,186 694,180 538,180" fill="#1a5fb4"/>
+  <text x="620" y="162" text-anchor="middle" font-size="9" fill="#3d454e">Finished（此后即可发请求）</text>
+  <rect x="532" y="200" width="176" height="26" rx="6" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="620" y="218" text-anchor="middle" font-size="10.5" fill="#1e7d3c">= 1 RTT 就绪</text>
+  <rect x="532" y="236" width="176" height="30" rx="6" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="620" y="250" text-anchor="middle" font-size="9.5" fill="#9a6400">恢复会话：0-RTT 早数据</text>
+  <text x="620" y="262" text-anchor="middle" font-size="8.5" fill="#9a6400">（可被重放，仅幂等请求）</text>
+  <!-- bottom: RFC badge -->
+  <rect x="60" y="298" width="820" height="68" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="80" y="318" font-size="11" font-weight="700" fill="#1a5fb4">版本时效（2026-07 查证）</text>
+  <text x="80" y="336" font-size="10.5" fill="#3d454e">TLS 1.3 原规范 RFC 8446（2018）已被 RFC 9846（2026-07）取代，9846 同时废除 RFC 5077 会话票据等旧文。</text>
+  <text x="80" y="356" font-size="10.5" fill="#3d454e">RFC 9852（BCP）：新协议必须要求 TLS 1.3。引用规范时注意版本时效。</text>
+</svg>
+<figcaption><b>图 9</b> · TLS 1.2 两轮 vs 1.3 一轮：key_share 让客户端第一发就把公钥送到，省掉一整轮往返。注意底部版本条——面试引用规范时说 RFC 8446 已经"过期"了。</figcaption>
+</figure>
+
+<h3>0-RTT 的风险与证书链</h3>
+
+<ul>
+  <li><strong>0-RTT 早数据没有前向保密的完整保障，且可被重放</strong>：攻击者录下第一个包可以原样重发。所以 0-RTT 只能装幂等请求——GET 或带幂等键的写（与 18 期接口幂等直接接缝）。</li>
+  <li><strong>证书链</strong>：叶子证书 → 中间 CA → 根 CA。客户端只内置根证书，链上的每一环都要验签。链越长、包越大——高 RTT 链路上证书传输本身就能吃掉几百毫秒（本期实测 cloudflare 的 TLS 段波动 289ms~1522ms，其中就有证书链与丢包的贡献）。</li>
+  <li><strong>ALPN</strong>：TLS 握手时顺便协商应用协议（h2 / http/1.1 / h3），省一轮协议探测。本机 curl 回落 HTTP/1.1，正是因为 Schannel 构建与 CDN 的 ALPN 协商结果如此——协议版本是"协商出来的"，不是"用哪个就是哪个"。</li>
+</ul>
+
+<h2><span class="n">L10</span>DNS 与连接建立优化</h2>
+
+<p class="lead">RTT 账单里最容易被忽略的那段：<strong>域名解析</strong>。它在 TCP 握手之前，通常 1~2 个 RTT，且受缓存、运营商递归解析器、劫持三重影响。优化手段全是"把解析提前"或"绕开它"。</p>
+
+<figure>
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="28" text-anchor="middle" font-size="13" fill="#6b7683">DNS 解析路径：递归解析器是缓存与劫持的主战场</text>
+  <!-- browser -->
+  <rect x="40" y="60" width="130" height="44" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+  <text x="105" y="80" text-anchor="middle" font-size="11" font-weight="700" fill="#1a5fb4">浏览器</text>
+  <text x="105" y="96" text-anchor="middle" font-size="9" fill="#3d454e">查本地 hosts/缓存</text>
+  <!-- resolver -->
+  <rect x="250" y="60" width="150" height="44" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="325" y="80" text-anchor="middle" font-size="11" font-weight="700" fill="#9a6400">递归解析器</text>
+  <text x="325" y="96" text-anchor="middle" font-size="9" fill="#3d454e">运营商/公共 DNS · 有缓存</text>
+  <polygon points="178,82 234,82 234,76 252,87 234,98 234,92 178,92" fill="#3d454e"/>
+  <!-- root/tld/auth -->
+  <rect x="480" y="36" width="130" height="34" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="545" y="58" text-anchor="middle" font-size="10.5" fill="#1e7d3c">根 DNS（13 组）</text>
+  <rect x="480" y="100" width="130" height="34" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="545" y="122" text-anchor="middle" font-size="10.5" fill="#1e7d3c">.com TLD</text>
+  <rect x="480" y="164" width="130" height="34" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="545" y="186" text-anchor="middle" font-size="10.5" fill="#1e7d3c">权威 DNS（例）</text>
+  <polygon points="410,72 462,72 462,66 480,77 462,88 462,82 410,82" fill="#3d454e"/>
+  <polygon points="539,70 551,70 551,88 557,88 545,100 533,88 539,88" fill="#1e7d3c"/>
+  <polygon points="539,134 551,134 551,152 557,152 545,164 533,152 539,152" fill="#1e7d3c"/>
+  <text x="628" y="58" font-size="9.5" fill="#6b7683">迭代查询（逐级问）</text>
+  <text x="628" y="122" font-size="9.5" fill="#6b7683">每级 1 RTT，可被缓存</text>
+  <text x="628" y="186" font-size="9.5" fill="#6b7683">最终拿到 A/AAAA 记录</text>
+  <!-- cache shortcut -->
+  <rect x="250" y="130" width="150" height="30" rx="6" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="325" y="150" text-anchor="middle" font-size="9.5" fill="#1e7d3c">TTL 未过期 → 直接命中 0 RTT</text>
+  <!-- httpdns -->
+  <rect x="40" y="210" width="800" height="44" rx="8" fill="#f2ecfb" stroke="#6a3fa0" stroke-width="1.5"/>
+  <text x="60" y="230" font-size="11" font-weight="700" fill="#6a3fa0">HTTPDNS：用 HTTP 通道直连解析服务（阿里/腾讯云均提供）</text>
+  <text x="60" y="248" font-size="10" fill="#3d454e">绕开运营商递归解析器 → 防劫持、防解析不准、可精确调度到最近机房；SDK 在应用内缓存结果，TTL 自管</text>
+  <!-- optimizations -->
+  <rect x="40" y="270" width="800" height="42" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="60" y="290" font-size="10.5" fill="#1a5fb4">优化四件套：dns-prefetch（预解析）｜ preconnect（预解析+预握手）｜ 连接复用（长连接/池）｜ HTTPDNS（换解析通道）</text>
+  <text x="60" y="306" font-size="10" fill="#6b7683">实测本机冷解析 17~111ms（3 轮 curl）：TTL 失效的那一刻，账单上突然多出 0.2~2 个 RTT</text>
+</svg>
+<figcaption><b>图 10</b> · DNS 路径：浏览器缓存 → 递归解析器缓存 → 根/TLD/权威逐级迭代。每一层缓存都是一次"0 RTT 跳过"，每一次过期都是一次"冷查询税"。</figcaption>
+</figure>
+
+<pre data-lang="Shell"><code><span class="c"># 浏览器侧预热（HTML 里的提示）</span>
+<span class="c"># &lt;link rel="dns-prefetch" href="//api.example.com"&gt;</span>
+<span class="c"># &lt;link rel="preconnect" href="https://api.example.com"&gt;</span>
+
+<span class="c"># 排查解析问题</span>
+<span class="k">nslookup</span> api.example.com        <span class="c"># 看走了哪个解析器、拿到什么 IP</span>
+<span class="k">dig</span> +trace example.com          <span class="c"># 看逐级迭代过程</span>
+<span class="k">curl</span> -w <span class="s">"dns=%{time_namelookup}\n"</span> -o /dev/<span class="k">null</span> -s https:<span class="c">//api.example.com</span></code></pre>
+
+<h2><span class="n">L11</span>线上参数速查：队列、端口、存活探测</h2>
+
+<p class="lead">协议栈的"旋钮"集中在四组：<strong>连接队列（backlog/somaxconn）、端口池、keepalive、NODELAY</strong>。默认值大多是 2000 年代定的，生产环境基本都要动——但每个参数动错了都有对应事故。</p>
+
+<figure>
+<svg viewBox="0 0 900 322" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="28" text-anchor="middle" font-size="13" fill="#6b7683">服务端两条队列：SYN 进第一条，accept() 从第二条拿</text>
+  <!-- SYN queue -->
+  <rect x="60" y="60" width="360" height="64" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="80" y="86" font-size="12" font-weight="800" fill="#9a6400">半连接队列（SYN queue）</text>
+  <text x="80" y="108" font-size="10" fill="#3d454e">SYN_RECV ｜ tcp_max_syn_backlog ｜ 溢出：丢 SYN 或 syncookies</text>
+  <!-- accept queue -->
+  <rect x="480" y="60" width="360" height="64" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+  <text x="500" y="86" font-size="12" font-weight="800" fill="#1a5fb4">全连接队列（accept queue）</text>
+  <text x="500" y="108" font-size="10" fill="#3d454e">握手完成待取 ｜ min(somaxconn, backlog) ｜ 溢出：connect 超时</text>
+  <!-- arrows -->
+  <polygon points="426,92 462,92 462,86 480,97 462,108 462,102 426,102" fill="#3d454e"/>
+  <text x="443" y="80" text-anchor="middle" font-size="9" fill="#3d454e">ACK</text>
+  <!-- accept() -->
+  <polygon points="652,132 668,132 660,156" fill="#1a5fb4"/>
+  <rect x="580" y="156" width="160" height="34" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="660" y="178" text-anchor="middle" font-size="11" font-weight="700" fill="#1e7d3c">accept() 取走</text>
+  <!-- params table-like -->
+  <rect x="60" y="212" width="820" height="88" rx="8" fill="#fff" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="80" y="236" font-size="10.5" fill="#3d454e">somaxconn：Linux 5.4+ 默认 4096（旧版 128！）——accept 队列的天花板，Netty/Tomcat 的 backlog 再大也受它钳制</text>
+  <text x="80" y="258" font-size="10.5" fill="#3d454e">ip_local_port_range：本机实测 1024-15000（13977 个）；Linux 默认 32768-60999（28232 个）——短连接场景的隐形天花板</text>
+  <text x="80" y="280" font-size="10.5" fill="#3d454e">tcp_keepalive_time 默认 7200s（2 小时）：死连接要 2 小时才被发现——生产建议 60~300s，配合应用层心跳</text>
+</svg>
+<figcaption><b>图 11</b> · 两条队列与三个旋钮：SYN 洪泛打第一条，应用 accept 太慢溢出第二条，端口池和 keepalive 决定"连接能不能及时腾出来"。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>参数 / 选项</th><th>默认</th><th>问题</th><th>生产建议</th></tr></thead>
+<tbody>
+<tr><td><code>somaxconn</code></td><td>4096（5.4+）/ 128（旧）</td><td>accept 队列溢出，握手完成却被拒</td><td>高并发入口调到 4096+，与应用 backlog 对齐</td></tr>
+<tr><td><code>tcp_max_syn_backlog</code></td><td>内存相关（1024 起）</td><td>半连接队列小，SYN 重传率高</td><td>高并发场景 4096~8192</td></tr>
+<tr><td><code>ip_local_port_range</code></td><td>Linux 32768-60999</td><td>短连接打满端口池，connect 失败</td><td>扩到 10240-65535，同时复用连接</td></tr>
+<tr><td><code>tcp_keepalive_time</code></td><td>7200s</td><td>死连接 2 小时才释放</td><td>60~300s；应用层心跳兜底</td></tr>
+<tr><td><code>tcp_tw_reuse</code></td><td>0（关）</td><td>TIME_WAIT 堆积排空慢</td><td>客户端侧可开（Linux 4.x+ 安全）；服务端别指望它</td></tr>
+<tr><td><code>TCP_NODELAY</code></td><td>关（Nagle 开）</td><td>小包 RPC 每个来回多等 40ms</td><td>请求-响应式协议必须开（Java：<code>setTcpNoDelay(true)</code>）</td></tr>
+<tr><td><code>SO_KEEPALIVE</code></td><td>关</td><td>半死连接长期占坑</td><td>与应用心跳二选一兜底</td></tr>
+</tbody>
+</table>
+
+<h2><span class="n">L12</span>网络问题排查：从 ping 到 tcpdump 的四层定位</h2>
+
+<p class="lead">网络排查的正确姿势是<strong>自底向上排除</strong>：每一层工具回答一个封闭问题，答完就跳到下一层。上来就抓包，等于看病先做全身 CT。</p>
+
+<figure>
+<svg viewBox="0 0 900 306" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="28" text-anchor="middle" font-size="13" fill="#6b7683">排查阶梯：每层一个工具，一个问题</text>
+  <!-- step1 -->
+  <rect x="50" y="200" width="180" height="72" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+  <text x="140" y="228" text-anchor="middle" font-size="12" font-weight="800" fill="#1a5fb4">① ping</text>
+  <text x="140" y="250" text-anchor="middle" font-size="9.5" fill="#3d454e">ICMP 通不通？RTT 多少？</text>
+  <text x="140" y="265" text-anchor="middle" font-size="9.5" fill="#6b7683">不通 = 路由/防火墙</text>
+  <!-- step2 -->
+  <rect x="250" y="150" width="180" height="122" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="340" y="178" text-anchor="middle" font-size="12" font-weight="800" fill="#1e7d3c">② telnet / nc</text>
+  <text x="340" y="200" text-anchor="middle" font-size="9.5" fill="#3d454e">TCP 端口能不能建连？</text>
+  <text x="340" y="215" text-anchor="middle" font-size="9.5" fill="#6b7683">拒绝 = 服务没起/安全组</text>
+  <text x="340" y="232" text-anchor="middle" font-size="9.5" fill="#6b7683">超时 = 队列满/中间设备</text>
+  <!-- step3 -->
+  <rect x="450" y="100" width="180" height="172" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="540" y="128" text-anchor="middle" font-size="12" font-weight="800" fill="#9a6400">③ curl -w</text>
+  <text x="540" y="150" text-anchor="middle" font-size="9.5" fill="#3d454e">HTTP 分段耗时：</text>
+  <text x="540" y="167" text-anchor="middle" font-size="9.5" fill="#3d454e">DNS/TCP/TLS/TTFB</text>
+  <text x="540" y="186" text-anchor="middle" font-size="9.5" fill="#6b7683">慢在握手还是慢在业务？</text>
+  <text x="540" y="205" text-anchor="middle" font-size="9.5" fill="#6b7683">状态码/证书/HTTP 版本</text>
+  <!-- step4 -->
+  <rect x="650" y="50" width="180" height="222" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="2"/>
+  <text x="740" y="78" text-anchor="middle" font-size="12" font-weight="800" fill="#c62828">④ tcpdump</text>
+  <text x="740" y="100" text-anchor="middle" font-size="9.5" fill="#3d454e">包级证据：</text>
+  <text x="740" y="117" text-anchor="middle" font-size="9.5" fill="#3d454e">重传/零窗口/RST/FIN</text>
+  <text x="740" y="136" text-anchor="middle" font-size="9.5" fill="#6b7683">握手第几个包出问题</text>
+  <text x="740" y="155" text-anchor="middle" font-size="9.5" fill="#6b7683">丢包还是慢（时序）</text>
+  <text x="740" y="174" text-anchor="middle" font-size="9.5" fill="#6b7683">Wireshark 看时序图</text>
+  <!-- arrows between steps -->
+  <polygon points="236,236 244,236 244,230 254,238 244,246 244,240 236,240" fill="#3d454e"/>
+  <polygon points="436,206 444,206 444,200 454,208 444,216 444,210 436,210" fill="#3d454e"/>
+  <polygon points="636,176 644,176 644,170 654,178 644,186 644,180 636,180" fill="#3d454e"/>
+  <!-- bottom states -->
+  <rect x="50" y="284" width="780" height="16" fill="#eef2f6"/>
+  <text x="66" y="296" font-size="9.5" fill="#3d454e">状态判读速记：ESTABLISHED=正常 ｜ TIME_WAIT=主动关的正常收尾 ｜ CLOSE_WAIT=应用没关连接（泄漏） ｜ SYN_RECV=半连接堆积 ｜ RST=被强制重置</text>
+</svg>
+<figcaption><b>图 12</b> · 排查阶梯：ping 问通断、telnet 问端口、curl -w 问分段、tcpdump 问真相。上一层没过，下一层的结果都不用看。</figcaption>
+</figure>
+
+<pre data-lang="Shell"><code><span class="c"># ③ HTTP 分段计时（本期实验用的命令）</span>
+<span class="k">curl</span> -o /dev/<span class="k">null</span> -s -w <span class="s">"dns=%{time_namelookup} connect=%{time_connect} \
+appconnect=%{time_appconnect} ttfb=%{time_starttransfer} http=%{http_version}\n"</span> \
+https:<span class="c">//www.baidu.com</span>
+
+<span class="c"># ④ 抓包：只看握手与重传（Linux）</span>
+<span class="k">tcpdump</span> -i eth0 host <span class="num">10.0</span>.<span class="num">0.8</span> and port <span class="num">3306</span> -nn -S
+<span class="c"># 关注：[S] [S.] [.] 三次握手是否齐；出现 [R] 是被重置；重复 [.] 是重传</span>
+
+<span class="c"># 连接状态分布（排查 CLOSE_WAIT 泄漏的第一条命令）</span>
+<span class="k">ss</span> -ant | <span class="k">awk</span> <span class="s">'NR>1{print $1}'</span> | <span class="k">sort</span> | <span class="k">uniq</span> -c | <span class="k">sort</span> -rn</code></pre>
+
+<div class="box red">
+  <div class="h">排查场景对照</div>
+  <p>- <strong>客户端偶发 connect 超时</strong>：② telnet 通、抓包见 SYN 重传 → accept 队列溢出（应用 accept 太慢或 backlog 太小）。</p>
+  <p>- <strong>服务端 CLOSE_WAIT 持续上涨</strong>：应用收了 FIN 但没 close——查代码的异常路径、连接池归还、流关闭。这不是网络问题，是代码问题。</p>
+  <p>- <strong>压测后半程全超时</strong>：先看压测机自己的 TIME_WAIT 与端口池（本期实测：排空速度是建连速度的 1/21），再看服务端——八成是压测机先崩。</p>
+</div>
+
+<h2><span class="n">L13</span>数字速查</h2>
+
+<table>
+<thead><tr><th>#</th><th>数字</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>3 / 4</td><td>握手 3 次（防幽灵连接+同步 ISN）、挥手 4 次（全双工独立关）</td></tr>
+<tr><td>2</td><td>2MSL</td><td>TIME_WAIT 时长：Linux 60s ｜ 本机实测约 120s</td></tr>
+<tr><td>3</td><td>13,977</td><td>本机动态端口实测（1024-15000）；Linux 默认 28,232</td></tr>
+<tr><td>4</td><td>116 / 470</td><td>短连接排空上限（连接/秒）：本机 13977÷120 ｜ Linux 28232÷60</td></tr>
+<tr><td>5</td><td>2,485/秒</td><td>本机实测 loopback 建连速率（300 个 / 121ms）</td></tr>
+<tr><td>6</td><td>302</td><td>300 个短连接实测堆出的 TIME_WAIT 数</td></tr>
+<tr><td>7</td><td>3 个</td><td>重复 ACK 触发快重传的门槛</td></tr>
+<tr><td>8</td><td>200ms</td><td>Linux 最小 RTO——超时重传的地板价</td></tr>
+<tr><td>9</td><td>2x / +1</td><td>慢启动每 RTT 翻倍；拥塞避免每 RTT +1 MSS</td></tr>
+<tr><td>10</td><td>6.25MB</td><td>BDP：1Gbps x 50ms 的在途字节需求</td></tr>
+<tr><td>11</td><td>10.5Mbps</td><td>64KB 窗口在 50ms RTT 下的吞吐天花板</td></tr>
+<tr><td>12</td><td>5.4 RTT</td><td>IW=10 MSS 慢启动撞到 BDP 线所需轮次（约 270ms）</td></tr>
+<tr><td>13</td><td>40ms</td><td>Linux 延迟 ACK 计时器——Nagle 叠加后的小包税</td></tr>
+<tr><td>14</td><td>6 个</td><td>浏览器对同一源的 HTTP/1.1 连接数（经验值）</td></tr>
+<tr><td>15</td><td>4 / 3 / 2 / 1</td><td>首个字节 RTT 账单：H1+TLS1.2 / +TLS1.3 / H3 首访 / H3 恢复</td></tr>
+<tr><td>16</td><td>91ms</td><td>实测 baidu 最干净一轮：DNS 17 + TCP 35 + TLS 30 + TTFB 9</td></tr>
+<tr><td>17</td><td>251ms</td><td>实测异常轮的 TLS 段 ≈ 正常值 + 一次 RTO（200ms）丢包税</td></tr>
+<tr><td>18</td><td>1 RTT</td><td>TLS 1.3 握手轮数（1.2 是 2 RTT）</td></tr>
+<tr><td>19</td><td>RFC 9846</td><td>2026-07 取代 RFC 8446 成为 TLS 1.3 现行规范</td></tr>
+<tr><td>20</td><td>RFC 9293 / 9112 / 9113 / 9114</td><td>TCP / HTTP1.1 / HTTP2 / HTTP3 现行规范（2022）</td></tr>
+<tr><td>21</td><td>RFC 9000/9001/9002</td><td>QUIC 传输 / TLS 集成 / 丢包与拥塞（2021）</td></tr>
+<tr><td>22</td><td>4096</td><td>somaxconn 默认（Linux 5.4+；旧版 128）</td></tr>
+<tr><td>23</td><td>7200s</td><td>tcp_keepalive_time 默认——死连接探测的摆设值</td></tr>
+<tr><td>24</td><td>17~111ms</td><td>实测本机 DNS 冷解析耗时区间（3 轮）</td></tr>
+<tr><td>25</td><td>RST 例外</td><td>未读数据就 close → 直接 RST，不进 TIME_WAIT（实测）</td></tr>
+</tbody>
+</table>
+
+<h2><span class="n">L14</span>十四条高频问答</h2>
+
+<div class="qa"><div class="q">三次握手画一遍？为什么挥手比握手多一次？</div><div class="a">握手：SYN → SYN-ACK → ACK。挥手：FIN → ACK → FIN → ACK。多一次是因为 TCP 全双工，两个方向各需一次 FIN+ACK；服务端收到 FIN 后可能还有数据没发完，ACK 和 FIN 不能合并，故四次。</div></div>
+
+<div class="qa"><div class="q">为什么握手是三次，两次不行吗？</div><div class="a">不行。两个硬理由：① 防止滞留的旧 SYN 让服务端单方面建连（幽灵连接）；② 双方 ISN 必须互相确认，可靠传输的序号体系才成立。第三次握手的 ACK 是"服务端的 SYN-ACK 确实被收到"的证明。</div></div>
+
+<div class="qa"><div class="q">TIME_WAIT 过多怎么处理？CLOSE_WAIT 呢？</div><div class="a">TIME_WAIT 是主动关闭方的正常收尾：短连接过多导致，治法是连接复用/长连接/扩端口池，客户端侧可 tcp_tw_reuse。CLOSE_WAIT 是被动关闭方没调 close()——这是程序泄漏，查代码的流关闭、连接池归还、异常路径。两种病相反，别治反。</div></div>
+
+<div class="qa"><div class="q">TCP 怎么保证可靠？</div><div class="a">校验和（纠错）、序号（排序去重）、确认与重传（ARQ）、滑动窗口（流控）、拥塞控制（网络反馈）。面试别说成"三次握手保证可靠"——握手只是建连，可靠靠的是数据传输阶段这五件套。</div></div>
+
+<div class="qa"><div class="q">快重传和超时重传的区别？</div><div class="a">超时重传等 RTO 到期（≥200ms 且退避翻倍），是最后兜底；快重传在收到 3 个重复 ACK 时立即重传（≈3 RTT），信号是"后面的包都到了，就你丢了"。快重传后进快恢复（cwnd 减半），超时则 cwnd 回 1。</div></div>
+
+<div class="qa"><div class="q">拥塞控制四个阶段？</div><div class="a">慢启动（指数爬坡）→ 拥塞避免（线性 +1 MSS/RTT）→ 快恢复（3 dup ACK，减半继续）或超时（回 1 重新慢启动）。ssthresh 是分界线，丢包时动态下修。</div></div>
+
+<div class="qa"><div class="q">什么是粘包？怎么解决？</div><div class="a">TCP 是字节流，本来就没有消息边界，"粘包"是应用消息与 TCP 段不对齐的统称（合并或拆分都算）。解决靠应用层定界：固定长度、分隔符、长度前缀（推荐）。UDP 保留消息边界，但丢了就丢了。</div></div>
+
+<div class="qa"><div class="q">Nagle 算法是什么？什么时候要关？</div><div class="a">Nagle：小包攒着发，等前一个段被确认再发下一批，省包头。它与接收方延迟 ACK（40ms）叠加，会让"小请求-等响应"模式每个来回多等 40ms。RPC、Redis、MySQL 客户端都应 setTcpNoDelay(true)；大块顺序传输不用关。</div></div>
+
+<div class="qa"><div class="q">HTTP/1.1 的队头阻塞是什么？</div><div class="a">一个连接上响应必须按序返回，前一个响应慢会堵住后面所有请求。管线化因此废弃，浏览器改开 6 个连接绕行——代价是 6 倍握手和 6 份头部。</div></div>
+
+<div class="qa"><div class="q">HTTP/2 多路复用了，为什么还要 HTTP/3？</div><div class="a">HTTP/2 的流在应用层并行，但帧共享一条 TCP 字节流：一个丢包，缺口后面的全部流都交付不了（TCP 级队头阻塞）。HTTP/3 的 QUIC 让每条流独立重传交付，丢包影响域缩到单流；还附赠 1-RTT 握手、0-RTT、连接迁移。</div></div>
+
+<div class="qa"><div class="q">QUIC 基于 UDP，怎么保证可靠？</div><div class="a">QUIC 自己实现了序号、确认、丢包检测、重传、拥塞控制（RFC 9002），可靠语义在每条流上兑现。选 UDP 不是因为 UDP 可靠，而是为了绕开 TCP 中间盒僵化与内核迭代慢的问题，把传输协议搬进用户态。</div></div>
+
+<div class="qa"><div class="q">HTTPS 握手过程？TLS 1.2 与 1.3 的区别？</div><div class="a">1.2：ClientHello → ServerHello+证书 → 密钥交换+Finished → Finished，两轮 RTT。1.3：客户端第一发带 key_share，一轮 RTT 就绪，恢复会话可 0-RTT（有重放风险，只能幂等请求）。规范层面 1.3 现行文档已是 RFC 9846（2026-07 取代 8446）。</div></div>
+
+<div class="qa"><div class="q">DNS 解析过程？怎么优化？</div><div class="a">浏览器缓存 → 系统 hosts → 递归解析器缓存 → 根/TLD/权威逐级迭代。优化：dns-prefetch、preconnect、连接复用、HTTPDNS（绕开运营商解析器防劫持与调度不准）。冷解析实测 17~111ms，TTL 过期那一刻账单上就多出一段。</div></div>
+
+<div class="qa"><div class="q">一次网页加载，网络上发生了什么？</div><div class="a">DNS 解析 → TCP 三次握手 → TLS 握手（1~2 RTT）→ HTTP 请求/响应（HTTP/2 多路复用；HTTP/3 则 QUIC 1-RTT 合并握手）→ 资源并行拉取 → 渲染。面试版本要能拆 RTT 账单、指出 0-RTT/连接复用/dns-prefetch 各省哪一段。</div></div>
+
+<h2><span class="n">L15</span>三道模拟面试题（四档对照）</h2>
+
+<div class="mt">
+  <div class="qh"><span>模拟题 1</span>TCP 为什么是三次握手？两次行不行？如果服务端收到大量 SYN 会怎样？</div>
+  <div class="lv l1"><span class="lb">不及格</span>背"三次握手保证可靠"，被追问"两次为什么不可靠"答不上；SYN flood 只会说"会被攻击"。</div>
+  <div class="lv l2"><span class="lb">及格</span>答出两个理由（防历史连接、同步 ISN）；知道 SYN flood 打半连接队列。</div>
+  <div class="lv l3"><span class="lb">良好</span>能画出半连接/全连接两条队列，说清 syncookies 原理与副作用（丢 TCP 选项）；知道 ACK 队列溢出与 SYN 队列溢出症状的区别。</div>
+  <div class="lv l4"><span class="lb">优秀</span>补充 ISN 随机化的安全意义（防序列号预测攻击）；结合 tcp_max_syn_backlog/somaxconn 给出排查路径（ss 看 SYN_RECV、抓包看 SYN 重传 vs RST）；指出"握手完成却 connect 超时"多数是 accept 队列问题而不是攻击。</div>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>模拟题 2</span>线上监控报警：调用第三方 API 的服务大面积超时，压测机也连不上了。你怎么排查？</div>
+  <div class="lv l1"><span class="lb">不及格</span>"重启试试"；或直接抓包漫无目的。</div>
+  <div class="lv l2"><span class="lb">及格</span>按 ping → telnet → curl 分段计时的顺序定位到"慢在 TCP 握手"。</div>
+  <div class="lv l3"><span class="lb">良好</span>想到检查端口池与 TIME_WAIT（netstat/ss 状态分布），发现压测机自己把 13977 个动态端口打光（排空 116/秒 vs 建连 2485/秒）；指出第三方 API 超时要单独看 TLS 段（证书/丢包）。</div>
+  <div class="lv l4"><span class="lb">优秀</span>给出完整证据链：状态分布表 + curl -w 分段 + 抓包确认 RST/重传；两件事分开治（压测机改连接池复用与长连接；第三方 API 加超时预算与熔断，衔接 30/31 期）；还能量化解释"为什么后半程才崩"（端口池线性耗尽的时间点 = 池大小 ÷ 连接速率）。</div>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>模拟题 3</span>HTTP/2 已经多路复用了，为什么还要 HTTP/3？0-RTT 有什么坑？</div>
+  <div class="lv l1"><span class="lb">不及格</span>"HTTP/3 更快/更新"；或说"QUIC 基于 UDP 所以不可靠"。</div>
+  <div class="lv l2"><span class="lb">及格</span>知道 TCP 级队头阻塞是动机；知道 QUIC 流独立。</div>
+  <div class="lv l3"><span class="lb">良好</span>能对比两代队头阻塞的层级差异（应用层 vs 传输层）；说清 QUIC 集成 TLS 1.3、1-RTT 握手、连接迁移；0-RTT 知道有重放风险。</div>
+  <div class="lv l4"><span class="lb">优秀</span>能算账：丢包恢复影响域从"整个连接的 N 条流"缩到"1 条流"，高丢包链路收益量化；指出 QPACK（RFC 9204）是为乱序传输重设计的；0-RTT 重放的治理方案是幂等键（衔接 18 期）而非禁用；并知道部署侧的现实（UDP 443 被部分企业防火墙拦、需要回退策略）。</div>
+</div>
+
+<h2><span class="n">L16</span>三十七期地图与下期预告</h2>
+
+<figure>
+<svg viewBox="0 0 900 372" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="28" text-anchor="middle" font-size="13" fill="#6b7683">Java 面试深挖 37 期知识地图</text>
+  <rect x="30" y="46" width="840" height="46" rx="8" fill="#eef2f6" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="50" y="74" font-size="13" font-weight="800" fill="#3d454e">Java 核心</text>
+  <text x="180" y="74" font-size="11" fill="#3d454e">01 HashMap / 13 类加载新特性 / 14 集合 / 23 泛型反射代理</text>
+  <rect x="30" y="98" width="840" height="46" rx="8" fill="#eef2f6" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="50" y="126" font-size="13" font-weight="800" fill="#3d454e">JVM</text>
+  <text x="180" y="126" font-size="11" fill="#3d454e">02 GC / 12 调优压测 / 21 内存泄漏 / 22 JIT / 32 容器边界</text>
+  <rect x="30" y="150" width="840" height="46" rx="8" fill="#eef2f6" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="50" y="178" font-size="13" font-weight="800" fill="#3d454e">并发</text>
+  <text x="180" y="178" font-size="11" fill="#3d454e">03 锁升级 AQS / 20 线程池深水区与异步编排</text>
+  <rect x="30" y="202" width="840" height="46" rx="8" fill="#eef2f6" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="50" y="230" font-size="13" font-weight="800" fill="#3d454e">框架</text>
+  <text x="180" y="230" font-size="11" fill="#3d454e">04 Spring / 15 Boot / 24 MyBatis / 11 设计模式</text>
+  <rect x="30" y="254" width="840" height="46" rx="8" fill="#eef2f6" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="50" y="282" font-size="13" font-weight="800" fill="#3d454e">数据</text>
+  <text x="180" y="282" font-size="11" fill="#3d454e">05 MySQL / 16 分库分表 / 25 ES / 06 Redis / 17 缓存一致</text>
+  <rect x="30" y="306" width="840" height="46" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="2"/>
+  <text x="50" y="334" font-size="13" font-weight="800" fill="#c62828">网络（本期）</text>
+  <text x="180" y="334" font-size="11" fill="#3d454e">37 TCP/HTTP 协议栈 ｜ 19 NIO 与 Netty（IO 视角）</text>
+</svg>
+<figcaption><b>图 13</b> · 37 期知识地图（上）：本期把"网络与 IO"板块从 19 期的 IO 模型补全到协议栈本身。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>板块</th><th>期号</th><th>一句话抓手</th></tr></thead>
+<tbody>
+<tr><td>Java 核心</td><td>01 / 13 / 14 / 23</td><td>HashMap 树化 / 类加载与新特性 / 集合深水区 / 泛型反射代理</td></tr>
+<tr><td>JVM</td><td>02 / 12 / 21 / 22 / 32</td><td>GC / 调优 / 内存泄漏 / JIT / 容器边界</td></tr>
+<tr><td>并发</td><td>03 / 20</td><td>锁升级 AQS / 线程池深水区</td></tr>
+<tr><td>Spring</td><td>04 / 15</td><td>容器与 Bean / 自动配置</td></tr>
+<tr><td>数据库</td><td>05 / 16 / 24</td><td>索引与事务 / 分库分表 / MyBatis</td></tr>
+<tr><td>缓存</td><td>06 / 17</td><td>Redis / 缓存一致性</td></tr>
+<tr><td>消息与一致</td><td>07 / 18 / 29 / 34</td><td>MQ / 幂等 / Raft / 对账</td></tr>
+<tr><td>微服务</td><td>08 / 30 / 31 / 35 / 36</td><td>SpringCloud / 超时重试 / 连接池 / 限流 / 调度</td></tr>
+<tr><td>网络与 IO</td><td>19 / 37</td><td>NIO 与 Netty / TCP 与 HTTP 协议栈</td></tr>
+<tr><td>排查</td><td>09 / 21</td><td>线上排查 / 内存泄漏</td></tr>
+<tr><td>场景设计</td><td>10</td><td>秒杀四道闸门</td></tr>
+<tr><td>设计模式</td><td>11</td><td>八大模式与代码品味</td></tr>
+<tr><td>字节码与依赖</td><td>26 / 27</td><td>Agent 与 ASM / classpath 与模块化</td></tr>
+<tr><td>搜索</td><td>25</td><td>Elasticsearch</td></tr>
+<tr><td>可观测</td><td>28</td><td>指标 / 链路 / 日志</td></tr>
+<tr><td>安全</td><td>33</td><td>认证授权与会话</td></tr>
+<tr><td><strong>协议栈</strong></td><td><strong>37</strong></td><td><strong>握手 / TIME_WAIT / 拥塞 / HTTP 三代</strong></td></tr>
+</tbody>
+</table>
+
+<div class="box purple">
+  <div class="h">37 期的接缝</div>
+  <p>- 与 <strong>19 期（NIO/Netty）</strong>：19 讲应用怎么读写字节（Buffer/epoll/粘包切法），37 讲字节在线上怎么走（握手/拥塞/多路复用）。粘包的"长度前缀"两期都出现，19 期是 Netty 解码器，本期是协议层成因。</p>
+  <p>- 与 <strong>30 期（超时重试）</strong>：TCP 的 RTO 与应用层超时是两本账——客户端超时不削减服务端负载，但 TCP 重传一直在跑。</p>
+  <p>- 与 <strong>31 期（连接池）</strong>：建连 4 个 RTT 是池化的头号理由，本期把那 4 个 RTT 拆开算清了。</p>
+  <p>- 与 <strong>18 期（幂等）</strong>：QUIC 0-RTT 的重放风险，唯一的治理就是幂等键。</p>
+</div>
+
+<div class="foot">
+  <p>Java 面试深挖系列 · 第 37 期 · TCP/IP 与 HTTP 协议栈</p>
+  <p>本文实验数据来自本机 exp37 目录（curl 分段计时、Python 套接字 TIME_WAIT 观测），协议版本口径查证至 2026-07（TLS 1.3 现行规范 RFC 9846）。本机 curl 未编译 HTTP/3 支持，QUIC 0-RTT 为协议事实而非本地实测。</p>
+</div>
+
+<div class="next">
+  <strong>下期预告</strong>：第 38 期 <strong>Java 安全与漏洞攻防</strong>（反序列化链 fastjson/log4j2 / SQL 注入与 MyBatis <code>#{}</code> 边界 / 内存马 / 依赖漏洞 SCA 治理）——37 期下来安全大块只在 33 期碰过认证授权，攻击面这块是面试差异化题的富矿。
+</div>
+
+</div>
+</body>
+</html>

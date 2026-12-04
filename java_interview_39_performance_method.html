@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Java 面试深挖 39 · 性能优化方法论</title>
+<style>
+:root{
+  --ink:#1a1d21; --ink2:#3d454e; --muted:#6b7683; --line:#e4e8ed; --line2:#d4dae1;
+  --bg:#ffffff; --panel:#f7f9fb; --panel2:#eef2f6;
+  --blue:#1a5fb4; --blue-soft:#e8f0fb;
+  --red:#c62828; --red-soft:#fdeceb;
+  --green:#1e7d3c; --green-soft:#e9f5ec;
+  --amber:#9a6400; --amber-soft:#fdf4e3;
+  --purple:#6a3fa0; --purple-soft:#f2ecfb;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.78; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1000px; margin:0 auto; padding:0 28px 80px}
+.hero{padding:56px 0 30px; border-bottom:2px solid var(--ink)}
+.hero .kicker{font-size:12.5px; letter-spacing:.16em; color:var(--muted); text-transform:uppercase; font-weight:600}
+.hero h1{margin:14px 0 10px; font-size:35px; line-height:1.26; letter-spacing:-.5px; font-weight:800}
+.hero .sub{color:var(--ink2); font-size:16.5px; max-width:820px}
+.hero .meta{margin-top:22px; display:flex; flex-wrap:wrap; gap:8px}
+.tag{font-size:12.5px; padding:4px 11px; border-radius:999px; background:var(--panel2); color:var(--ink2); font-weight:600}
+.tag.b{background:var(--blue-soft); color:var(--blue)}
+.tag.r{background:var(--red-soft); color:var(--red)}
+.tag.g{background:var(--green-soft); color:var(--green)}
+.tag.a{background:var(--amber-soft); color:var(--amber)}
+h2{
+  margin:56px 0 18px; padding:14px 0 14px 18px; font-size:23px; font-weight:800; letter-spacing:-.2px;
+  border-left:4px solid var(--blue); background:linear-gradient(90deg,var(--blue-soft),transparent 62%);
+  border-radius:0 6px 6px 0;
+}
+h2 .n{display:inline-block; min-width:38px; color:var(--blue); font-variant-numeric:tabular-nums}
+h3{margin:32px 0 12px; font-size:17.5px; font-weight:750; color:var(--ink)}
+h3::before{content:""; display:inline-block; width:6px; height:6px; background:var(--blue); border-radius:1px; margin-right:9px; vertical-align:2px}
+p{margin:12px 0}
+strong{font-weight:700; color:#101418}
+em{font-style:normal; background:linear-gradient(transparent 62%, #ffe9a8 62%); padding:0 1px}
+code{font-family:"JetBrains Mono",Consolas,"Courier New",monospace; font-size:13px; background:var(--panel2);
+  padding:1.5px 5px; border-radius:4px; color:#a03060}
+.lead{font-size:16px; color:var(--ink2)}
+ul,ol{margin:12px 0; padding-left:22px}
+li{margin:7px 0}
+li::marker{color:var(--muted)}
+table{width:100%; border-collapse:collapse; margin:20px 0; font-size:13.5px; background:#fff}
+th{background:var(--panel2); text-align:left; padding:10px 12px; font-weight:700; border-bottom:2px solid var(--line2); font-size:13px}
+td{padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+tr:last-child td{border-bottom:1px solid var(--line2)}
+td code{font-size:12.5px}
+pre{
+  position:relative; margin:20px 0; padding:18px 18px 16px; background:#1c2128; color:#d7dde5;
+  border-radius:9px; overflow-x:auto; font-size:13px; line-height:1.68;
+  font-family:"JetBrains Mono",Consolas,"Courier New",monospace;
+}
+pre::before{content:attr(data-lang); position:absolute; top:0; right:0; font-size:10.5px; letter-spacing:.1em;
+  color:#7d8794; background:#252b33; padding:3px 10px; border-radius:0 9px 0 6px; text-transform:uppercase}
+pre code{background:none; padding:0; color:inherit; font-size:inherit}
+.k{color:#ff7b72}
+.s{color:#a5d6a7}
+.c{color:#8b949e; font-style:italic}
+.num{color:#79c0ff}
+figure{margin:26px 0; background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:18px 18px 10px}
+figure svg{display:block; width:100%; height:auto}
+figcaption{margin-top:8px; font-size:12.5px; color:var(--muted); text-align:center; line-height:1.6}
+figcaption b{color:var(--ink2)}
+.box{border-radius:9px; padding:14px 18px; margin:20px 0; border:1px solid var(--line2); background:var(--panel)}
+.box .h{font-weight:750; font-size:13.5px; letter-spacing:.02em; margin-bottom:6px; display:flex; align-items:center; gap:8px}
+.box p:last-child{margin-bottom:0}
+.box.blue{background:var(--blue-soft); border-color:#bcd4f2} .box.blue .h{color:var(--blue)}
+.box.red{background:var(--red-soft); border-color:#f3c9c6} .box.red .h{color:var(--red)}
+.box.green{background:var(--green-soft); border-color:#c2e2cc} .box.green .h{color:var(--green)}
+.box.amber{background:var(--amber-soft); border-color:#efd9ab} .box.amber .h{color:var(--amber)}
+.box.purple{background:var(--purple-soft); border-color:#d7c9ef} .box.purple .h{color:var(--purple)}
+.grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:20px 0}
+.grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:20px 0}
+.card{background:#fff; border:1px solid var(--line); border-radius:9px; padding:14px 16px}
+.card .t{font-weight:750; font-size:14px; margin-bottom:5px; color:var(--ink)}
+.card .d{font-size:13px; color:var(--ink2); line-height:1.65}
+.card.r{border-top:3px solid var(--red)} .card.g{border-top:3px solid var(--green)}
+.card.b{border-top:3px solid var(--blue)} .card.a{border-top:3px solid var(--amber)}
+.qa{border-left:3px solid var(--line2); padding:2px 0 2px 16px; margin:18px 0}
+.qa .q{font-weight:750; color:var(--ink); font-size:14.5px}
+.qa .q::before{content:"Q "; color:var(--blue); font-weight:800}
+.qa .a{color:var(--ink2); font-size:14px; margin-top:5px}
+.qa .a::before{content:"A "; color:var(--green); font-weight:800}
+.mt{background:#fff; border:1px solid var(--line); border-radius:11px; padding:20px 22px; margin:24px 0}
+.mt .qh{font-weight:800; font-size:15.5px; margin-bottom:10px; color:var(--ink)}
+.mt .qh span{background:var(--ink); color:#fff; font-size:11.5px; padding:2px 8px; border-radius:4px; margin-right:9px; letter-spacing:.05em}
+.lv{margin-top:14px; padding:11px 14px; border-radius:7px; font-size:13.5px; line-height:1.7}
+.lv .lb{font-weight:750; font-size:12px; letter-spacing:.05em; margin-right:8px}
+.lv.l1{background:#fbeceb; border-left:3px solid #d9534f} .lv.l1 .lb{color:#c62828}
+.lv.l2{background:#fdf6e6; border-left:3px solid #d9a441} .lv.l2 .lb{color:#9a6400}
+.lv.l3{background:#eaf2fd; border-left:3px solid #4a86c8} .lv.l3 .lb{color:#1a5fb4}
+.lv.l4{background:#eaf6ee; border-left:3px solid #3f9b5c} .lv.l4 .lb{color:#1e7d3c}
+.foot{margin-top:70px; padding-top:26px; border-top:1px solid var(--line); color:var(--muted); font-size:13px}
+.next{margin-top:26px; background:var(--panel2); border-radius:9px; padding:16px 20px; font-size:13.5px; color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="kicker">Java Interview Deep Dive · 39 / 性能优化方法论</div>
+  <h1>性能优化方法论：从看到问题到证明有效</h1>
+  <div class="sub">前 38 期把单点技术拆完了。本期换维度——不讲某个参数怎么调，讲<strong>五步决策闭环</strong>：定目标、找瓶颈、选板斧、证明有效、留好退路。每一步都有可算的数字和可画的图。</div>
+  <div class="meta">
+    <span class="tag b">L0-L12 由浅入深</span>
+    <span class="tag g">12 张数形图</span>
+    <span class="tag a">4 段代码原理解析</span>
+    <span class="tag r">14 问答 + 3 模拟题四档</span>
+    <span class="tag">22 个可算的数字</span>
+  </div>
+</header>
+
+<div class="box purple">
+  <div class="h">去重声明与系列接缝</div>
+  <p><strong>12 期</strong>讲了 JVM 调优与压测模型的单点技术、<strong>22 期</strong>讲了 JIT 与 JMH、<strong>28 期</strong>讲了指标口径（P99 对不上）、<strong>30 期</strong>讲了容量与排队账。本期<strong>只讲方法论骨架与决策顺序</strong>，技术细节全部指回旧期，不重复。</p>
+  <p><strong>本期一句话</strong>：性能优化不是技术活，是决策活——先定目标、再找瓶颈、选对板斧、证明有效、留好退路，五步缺一步都是玄学。</p>
+</div>
+
+<h2><span class="n">L0</span>三个指标，一条铁律</h2>
+
+<p class="lead">性能从来不是"快"一个字，是<strong>三个互相打架的指标</strong>。搞清楚自己在优化哪一个，是所有决策的起点。</p>
+
+<div class="grid3">
+  <div class="card b"><div class="t">延迟 Latency</div><div class="d">单次请求花多久。用户体感指标——<strong>看分位数不看平均值</strong>。</div></div>
+  <div class="card g"><div class="t">吞吐 Throughput</div><div class="d">单位时间处理多少。容量指标——看的是系统天花板。</div></div>
+  <div class="card a"><div class="t">资源 Resources</div><div class="d">CPU / 内存 / IO / 连接。成本指标——看的是钱。</div></div>
+</div>
+
+<figure>
+<svg viewBox="0 0 900 300" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="26" text-anchor="middle" font-size="13" fill="#6b7683">性能三角：三个指标互相打架，优化的本质是做交易</text>
+  <rect x="40" y="52" width="250" height="150" rx="9" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="165" y="82" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1a5fb4">延迟 Latency</text>
+  <text x="60" y="112" font-size="11" fill="#3d454e">批量化能提吞吐</text>
+  <text x="60" y="134" font-size="11" fill="#3d454e">但单条延迟会升</text>
+  <text x="60" y="162" font-size="11" font-weight="700" fill="#c62828">看 P50 / P90 / P99</text>
+  <text x="60" y="184" font-size="11" font-weight="700" fill="#c62828">平均值会骗人</text>
+  <rect x="325" y="52" width="250" height="150" rx="9" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="450" y="82" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1e7d3c">吞吐 Throughput</text>
+  <text x="345" y="112" font-size="11" fill="#3d454e">并行能提吞吐</text>
+  <text x="345" y="134" font-size="11" fill="#3d454e">但烧 CPU、升尾延迟</text>
+  <text x="345" y="162" font-size="11" font-weight="700" fill="#c62828">天花板 = 并发 ÷ 超时</text>
+  <text x="345" y="184" font-size="11" font-weight="700" fill="#c62828">拐点前才有线性收益</text>
+  <rect x="610" y="52" width="250" height="150" rx="9" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="735" y="82" text-anchor="middle" font-size="13.5" font-weight="700" fill="#9a6400">资源 Resources</text>
+  <text x="630" y="112" font-size="11" fill="#3d454e">缓存省计算</text>
+  <text x="630" y="134" font-size="11" fill="#3d454e">但吃内存、加复杂度</text>
+  <text x="630" y="162" font-size="11" font-weight="700" fill="#c62828">CPU / 内存 / IO / 连接</text>
+  <text x="630" y="184" font-size="11" font-weight="700" fill="#c62828">每一项都是钱</text>
+  <rect x="40" y="228" width="820" height="44" rx="8" fill="#f7f9fb" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="450" y="248" text-anchor="middle" font-size="11.5" fill="#1a1d21">优化 = 在三者之间做交易，不是把三者都做到极致</text>
+  <text x="450" y="265" text-anchor="middle" font-size="10.5" fill="#c62828">没有基线的优化都是玄学：优化前必须记录同口径的延迟分布 + 吞吐 + 资源</text>
+</svg>
+<figcaption><b>图 1</b> · 性能三角。三个指标的冲突是常态，<b>优化的本质是在三者之间做交易</b>。铁律：没有基线的优化都是玄学。</figcaption>
+</figure>
+
+<h3>四象限：你做的优化是哪一象限？</h3>
+
+<figure>
+<svg viewBox="0 0 900 350" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="26" text-anchor="middle" font-size="13" fill="#6b7683">优化四象限：延迟 × 吞吐的变化方向组合</text>
+  <line x1="450" y1="56" x2="450" y2="308" stroke="#d4dae1" stroke-width="2"/>
+  <line x1="120" y1="182" x2="810" y2="182" stroke="#d4dae1" stroke-width="2"/>
+  <text x="450" y="48" text-anchor="middle" font-size="11" font-weight="700" fill="#1e7d3c">吞吐升</text>
+  <text x="450" y="330" text-anchor="middle" font-size="11" font-weight="700" fill="#c62828">吞吐降</text>
+  <text x="100" y="186" text-anchor="end" font-size="11" font-weight="700" fill="#1e7d3c">延迟降</text>
+  <text x="830" y="186" font-size="11" font-weight="700" fill="#c62828">延迟升</text>
+  <rect x="150" y="72" width="270" height="94" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="285" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">一：真优化</text>
+  <text x="285" y="128" text-anchor="middle" font-size="10.5" fill="#3d454e">延迟降 + 吞吐升</text>
+  <text x="285" y="150" text-anchor="middle" font-size="10.5" fill="#3d454e">算法 / 缓存 / IO 批量化</text>
+  <rect x="150" y="196" width="270" height="94" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="285" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#9a6400">二：牺牲换体验</text>
+  <text x="285" y="252" text-anchor="middle" font-size="10.5" fill="#3d454e">延迟降 + 吞吐降</text>
+  <text x="285" y="274" text-anchor="middle" font-size="10.5" fill="#3d454e">限流、降级、缩小批量</text>
+  <rect x="480" y="72" width="270" height="94" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="615" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#9a6400">三：牺牲换容量</text>
+  <text x="615" y="128" text-anchor="middle" font-size="10.5" fill="#3d454e">延迟升 + 吞吐升</text>
+  <text x="615" y="150" text-anchor="middle" font-size="10.5" fill="#3d454e">增大批量、提高并发度</text>
+  <rect x="480" y="196" width="270" height="94" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="615" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#c62828">四：伪优化 / 劣化</text>
+  <text x="615" y="252" text-anchor="middle" font-size="10.5" fill="#3d454e">延迟升 + 吞吐降</text>
+  <text x="615" y="274" text-anchor="middle" font-size="10.5" fill="#3d454e">锁竞争加剧、缓存失效风暴</text>
+</svg>
+<figcaption><b>图 2</b> · 优化四象限。把优化钉死在第一象限是天真；真正的工程决策是<b>知道自己在二/三象限，并说得出为什么值</b>。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>象限</th><th>延迟</th><th>吞吐</th><th>判定</th><th>典型成因</th></tr></thead>
+<tbody>
+<tr><td>一</td><td>降</td><td>升</td><td><strong>真优化</strong></td><td>算法、缓存、IO 批量化</td></tr>
+<tr><td>二</td><td>降</td><td>降</td><td>牺牲换体验</td><td>限流、降级、缩小批量</td></tr>
+<tr><td>三</td><td>升</td><td>升</td><td>牺牲换容量</td><td>增大批量、提高并发度</td></tr>
+<tr><td>四</td><td>升</td><td>降</td><td><strong>伪优化 / 劣化</strong></td><td>锁竞争加剧、缓存失效风暴</td></tr>
+</tbody>
+</table>
+
+<div class="box red">
+  <div class="h">面试区分度</div>
+  <p>问"你做的优化是哪一象限？"——答不上来的说明只调了参数没看分布。<strong>只报"快了"的候选人，连自己在牺牲什么都不知道。</strong></p>
+</div>
+
+<h2><span class="n">L1</span>延迟预算分解：把 200ms 花掉</h2>
+
+<p class="lead">性能目标定下来之后，第一件事不是优化，是<strong>把总预算拆到每一跳</strong>。预算不拆，就会出现"每跳都不慢但整体超时"的经典事故。</p>
+
+<figure>
+<svg viewBox="0 0 900 360" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">一笔 200ms 的延迟预算：九跳累计瀑布（1ms = 3.8px）</text>
+  <rect x="80" y="64" width="114" height="52" fill="#4a86c8" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="137" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">30ms</text>
+  <rect x="194" y="64" width="38" height="52" fill="#6a9bd8" stroke="#1a5fb4" stroke-width="1"/>
+  <rect x="232" y="64" width="95" height="52" fill="#4a86c8" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="279" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">25ms</text>
+  <rect x="327" y="64" width="57" height="52" fill="#6a9bd8" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="355" y="95" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">15</text>
+  <rect x="384" y="64" width="76" height="52" fill="#4a86c8" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="422" y="95" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">20ms</text>
+  <rect x="460" y="64" width="152" height="52" fill="#c62828" stroke="#8e1c1c" stroke-width="1"/>
+  <text x="536" y="95" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">DB 40ms</text>
+  <rect x="612" y="64" width="19" height="52" fill="#6a9bd8" stroke="#1a5fb4" stroke-width="1"/>
+  <rect x="631" y="64" width="57" height="52" fill="#6a9bd8" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="659" y="95" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">15</text>
+  <rect x="688" y="64" width="152" height="52" fill="#9a6400" stroke="#6d4600" stroke-width="1"/>
+  <text x="764" y="95" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">前端 40ms</text>
+  <line x1="840" y1="52" x2="840" y2="128" stroke="#c62828" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="840" y="46" text-anchor="middle" font-size="10.5" font-weight="700" fill="#c62828">预算线 200ms</text>
+  <text x="80" y="146" font-size="10" fill="#6b7683">起点 0</text>
+  <text x="840" y="146" text-anchor="end" font-size="10" fill="#6b7683">累计 200ms</text>
+  <text x="80" y="176" font-size="11" font-weight="700" fill="#3d454e">跳序（累计）：</text>
+  <text x="80" y="198" font-size="10.5" fill="#3d454e">DNS+TCP+TLS 30（30） · 网关 10（40） · 应用 A 25（65） · RPC 15（80）</text>
+  <text x="80" y="218" font-size="10.5" fill="#3d454e">服务 B 20（100） · DB 40（140） · 缓存 5（145） · 序列化 15（160） · 前端 40（200）</text>
+  <rect x="80" y="238" width="380" height="96" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="100" y="264" font-size="11.5" font-weight="700" fill="#1e7d3c">预算传递三条规则</text>
+  <text x="100" y="286" font-size="10.5" fill="#3d454e">1. 下游预算 &lt; 上游剩余（上游 80ms 超时，下游总预算必须小于 80）</text>
+  <text x="100" y="306" font-size="10.5" fill="#3d454e">2. 重试计入预算：3 次退避 100/200/400ms 最坏 700ms</text>
+  <text x="100" y="326" font-size="10.5" fill="#3d454e">3. 扇出是分位数杀手：100 并行下游的 P50 = 单下游 P92</text>
+  <rect x="480" y="238" width="380" height="96" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="500" y="264" font-size="11.5" font-weight="700" fill="#c62828">超时不是取消（30 期实测）</text>
+  <text x="500" y="286" font-size="10.5" fill="#3d454e">客户端 orTimeout 后服务端任务照跑完，负载一点没少</text>
+  <text x="500" y="306" font-size="10.5" fill="#3d454e">重试放大的最坏成本 = 单次 × R^D（30 期：27 倍穿透）</text>
+  <text x="500" y="326" font-size="10.5" fill="#3d454e">超时值必须从预算倒推，不是拍脑袋 3s/5s/30s</text>
+</svg>
+<figcaption><b>图 3</b> · 延迟预算瀑布。<b>哪个色块戳出预算线，瓶颈就在哪</b>——这是方法论的第一张图，比任何监控大盘都直观。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>跳</th><th>预算</th><th>累计</th><th>常见超支点</th></tr></thead>
+<tbody>
+<tr><td>DNS + TCP + TLS</td><td>30ms</td><td>30ms</td><td>未复用连接、TLS 握手（37 期实测 4 RTT）</td></tr>
+<tr><td>网关鉴权 + 路由</td><td>10ms</td><td>40ms</td><td>同步查权限库</td></tr>
+<tr><td>应用 A（编排层）</td><td>25ms</td><td>65ms</td><td>串行调 3 个下游</td></tr>
+<tr><td>RPC 到服务 B</td><td>15ms</td><td>80ms</td><td>未设超时、重试放大（30 期）</td></tr>
+<tr><td>服务 B 业务逻辑</td><td>20ms</td><td>100ms</td><td>大对象序列化</td></tr>
+<tr><td>DB 查询</td><td>40ms</td><td>140ms</td><td>缺索引、深分页（05 期）</td></tr>
+<tr><td>缓存回程</td><td>5ms</td><td>145ms</td><td>大 key、网络抖动</td></tr>
+<tr><td>序列化 + 回包</td><td>15ms</td><td>160ms</td><td>JSON 字段过多</td></tr>
+<tr><td>前端渲染</td><td>40ms</td><td>200ms</td><td>首屏阻塞资源</td></tr>
+</tbody>
+</table>
+
+<h2><span class="n">L2</span>目标怎么定：SLO 与错误预算</h2>
+
+<p class="lead">"优化到多快"必须是<strong>可判定的数字</strong>，否则永远做不完。三个词的分工：</p>
+
+<ul>
+<li><strong>SLI（Service Level Indicator）</strong>：可测量的指标，如"P99 延迟""请求成功率"。</li>
+<li><strong>SLO（Service Level Objective）</strong>：SLI 的目标值，如"P99 ≤ 200ms"。</li>
+<li><strong>SLA（Service Level Agreement）</strong>：对外承诺 + 违约赔偿，比 SLO 更保守。</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">可用性换算与错误预算：多一个 9 = 10 倍难度（条形为平方根刻度）</text>
+  <text x="70" y="62" font-size="11" font-weight="700" fill="#3d454e">可用性</text>
+  <text x="210" y="62" font-size="11" font-weight="700" fill="#3d454e">月不可用（平方根刻度条形）</text>
+  <text x="700" y="62" font-size="11" font-weight="700" fill="#3d454e">月不可用时长</text>
+  <rect x="200" y="76" width="360" height="26" rx="4" fill="#f3c9c6" stroke="#c62828" stroke-width="1"/>
+  <text x="70" y="94" font-size="11.5" font-weight="700" fill="#c62828">99%</text>
+  <text x="700" y="94" font-size="11" fill="#3d454e">7.3 小时 = 438 分钟</text>
+  <rect x="200" y="114" width="113" height="26" rx="4" fill="#efd9ab" stroke="#9a6400" stroke-width="1"/>
+  <text x="70" y="132" font-size="11.5" font-weight="700" fill="#9a6400">99.9%</text>
+  <text x="700" y="132" font-size="11" fill="#3d454e">43.2 分钟</text>
+  <rect x="200" y="152" width="80" height="26" rx="4" fill="#bcd4f2" stroke="#1a5fb4" stroke-width="1"/>
+  <text x="70" y="170" font-size="11.5" font-weight="700" fill="#1a5fb4">99.95%</text>
+  <text x="700" y="170" font-size="11" fill="#3d454e">21.6 分钟</text>
+  <rect x="200" y="190" width="36" height="26" rx="4" fill="#c2e2cc" stroke="#1e7d3c" stroke-width="1"/>
+  <text x="70" y="208" font-size="11.5" font-weight="700" fill="#1e7d3c">99.99%</text>
+  <text x="700" y="208" font-size="11" fill="#3d454e">4.32 分钟</text>
+  <rect x="60" y="238" width="800" height="72" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="80" y="264" font-size="11.5" font-weight="700" fill="#1a5fb4">错误预算 = 1 − SLO：99.9% 的 SLO 意味着每月 43.2 分钟"合法失败"</text>
+  <text x="80" y="286" font-size="10.5" fill="#3d454e">预算花完 → 冻结新功能上线，全部投入还债 —— 这是把性能目标变成组织约束的唯一有效手段</text>
+  <text x="80" y="304" font-size="10.5" fill="#c62828">反例：把 SLO 定成"平均延迟 ≤ 200ms"——平均值会把 1% 的 2 秒请求稀释掉，必须定在分位数上</text>
+</svg>
+<figcaption><b>图 4</b> · 可用性九的代价。<b>99.9% 到 99.99% 不是"再优化一点"，是架构级改造</b>（多活、异步化、降级预案）。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>可用性</th><th>年不可用</th><th>月不可用</th><th>日不可用</th><th>面试锚点</th></tr></thead>
+<tbody>
+<tr><td>99%</td><td>3.65 天</td><td>7.3 小时</td><td>14.4 分钟</td><td>内部工具</td></tr>
+<tr><td>99.9%</td><td>8.76 小时</td><td>43.2 分钟</td><td>1.44 分钟</td><td>普通 To C</td></tr>
+<tr><td>99.95%</td><td>4.38 小时</td><td>21.6 分钟</td><td>43.2 秒</td><td>核心交易</td></tr>
+<tr><td>99.99%</td><td>52.6 分钟</td><td>4.32 分钟</td><td>8.64 秒</td><td>支付 / 通信</td></tr>
+</tbody>
+</table>
+
+<div class="box green">
+  <div class="h">正确示范</div>
+  <p>"P99 ≤ 200ms，月度达标率 ≥ 99.9%，错误预算耗尽触发上线冻结。"——目标、口径、组织后果三要素齐全，这才叫 SLO。</p>
+</div>
+
+<h2><span class="n">L3</span>压测模型：选型是决策，不是技术</h2>
+
+<p class="lead">压测的<strong>技术细节</strong>（Little's Law、阶梯加压、预热）12 期和 30 期讲透了。本期只讲<strong>选型决策</strong>——什么场景用什么模型，选错模型比不压测更危险。</p>
+
+<div class="grid2">
+  <div class="card b"><div class="t">开环 Open Loop</div><div class="d">固定速率发请求，<strong>不等响应</strong>。测"给定压力下顶不顶得住"，看排队与丢弃。生产流量是用户触发的——开环特征。</div></div>
+  <div class="card a"><div class="t">闭环 Closed Loop</div><div class="d">发一个等一个，并发数固定。测"给定并发下的吞吐"。内部批处理、连接池驱动——闭环特征。</div></div>
+</div>
+
+<div class="box amber">
+  <div class="h">决策规则</div>
+  <p><strong>用闭环压开环系统会高估容量</strong>——因为闭环会在系统变慢时自动降速，把排队掩盖掉。压错模型 = 白压。</p>
+</div>
+
+<figure>
+<svg viewBox="0 0 900 350" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">吞吐-并发曲线的膝盖：拐点与生产水位带</text>
+  <line x1="90" y1="280" x2="860" y2="280" stroke="#6b7683" stroke-width="1.5"/>
+  <line x1="90" y1="280" x2="90" y2="50" stroke="#6b7683" stroke-width="1.5"/>
+  <text x="475" y="310" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e">并发数（压测线程 / 请求速率）</text>
+  <text x="40" y="170" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e" transform="rotate(-90 40 170)">吞吐</text>
+  <polyline points="90,280 166,243 242,207 318,177 394,152 470,133 546,121 622,111 698,106 774,103 850,101" fill="none" stroke="#1a5fb4" stroke-width="2.5"/>
+  <rect x="390" y="60" width="150" height="220" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1" stroke-dasharray="5 4"/>
+  <text x="465" y="80" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e7d3c">生产水位 60%~70%</text>
+  <line x1="546" y1="60" x2="546" y2="280" stroke="#c62828" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="556" y="72" font-size="10.5" font-weight="700" fill="#c62828">拐点：并发≈60</text>
+  <text x="556" y="90" font-size="10.5" font-weight="700" fill="#c62828">吞吐≈870（之后几乎不再上升）</text>
+  <circle cx="546" cy="121" r="5" fill="#c62828"/>
+  <rect x="600" y="150" width="256" height="112" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="618" y="176" font-size="11" font-weight="700" fill="#c62828">三条压测红线</text>
+  <text x="618" y="198" font-size="10.5" fill="#3d454e">1. 不要"压到不报错"当容量标准</text>
+  <text x="618" y="218" font-size="10.5" fill="#3d454e">2. 单机压集群 → 压出来的是压测机容量</text>
+  <text x="618" y="238" font-size="10.5" fill="#3d454e">3. 冷缓存压热流量 / 数据分布失真 → 白压</text>
+</svg>
+<figcaption><b>图 5</b> · 拐点与生产水位。<b>生产水位定在拐点的 60%~70%</b>，留出抖动余量——12 期讲过 ρ≈0.71 的排队相变，理论上限附近任何抖动都会雪崩。</figcaption>
+</figure>
+
+<h3>三个压测陷阱（决策版）</h3>
+
+<ul>
+<li><strong>陷阱一：单机压集群</strong>。客户端先成瓶颈（端口耗尽、CPU 打满）。37 期实测过 300 个短连接 121ms 就堆出 302 个 TIME_WAIT。</li>
+<li><strong>陷阱二：冷缓存压热流量</strong>。第一轮把缓存全部打冷，数据全落 DB，压出来的 P99 是最坏值。<strong>要分轮次压</strong>：冷启动轮、稳态轮、脉冲轮分别记录。</li>
+<li><strong>陷阱三：数据分布失真</strong>。压测用单个 userId 热点压，生产是长尾分布。热点压出来的结论对长尾无效（17 期讲过 Zipf 长尾税）。</li>
+</ul>
+
+<h2><span class="n">L4</span>瓶颈定位三板斧：USE、火焰图、二分</h2>
+
+<p class="lead">定位比优化重要十倍。<strong>优化错地方 = 负收益</strong>（复杂度上升 + 性能没快）。三板斧按顺序用，不猜。</p>
+
+<figure>
+<svg viewBox="0 0 900 340" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">USE 矩阵（左）与三板斧使用顺序（右）</text>
+  <rect x="40" y="48" width="420" height="270" rx="8" fill="#ffffff" stroke="#d4dae1" stroke-width="1.5"/>
+  <text x="250" y="74" text-anchor="middle" font-size="12" font-weight="700" fill="#3d454e">USE 判定矩阵（对每个资源）</text>
+  <text x="120" y="100" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6b7683">U 利用率</text>
+  <text x="220" y="100" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6b7683">S 饱和度</text>
+  <text x="330" y="100" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6b7683">E 错误</text>
+  <text x="420" y="100" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6b7683">结论</text>
+  <text x="62" y="128" font-size="10.5" fill="#3d454e">CPU</text>
+  <rect x="95" y="112" width="50" height="22" rx="3" fill="#e9f5ec"/><text x="120" y="127" text-anchor="middle" font-size="10" fill="#1e7d3c">35%</text>
+  <rect x="195" y="112" width="50" height="22" rx="3" fill="#e9f5ec"/><text x="220" y="127" text-anchor="middle" font-size="10" fill="#1e7d3c">0</text>
+  <rect x="305" y="112" width="50" height="22" rx="3" fill="#e9f5ec"/><text x="330" y="127" text-anchor="middle" font-size="10" fill="#1e7d3c">0</text>
+  <text x="420" y="127" text-anchor="middle" font-size="10" fill="#1e7d3c">不是瓶颈</text>
+  <text x="62" y="162" font-size="10.5" fill="#3d454e">CPU</text>
+  <rect x="95" y="146" width="50" height="22" rx="3" fill="#fdeceb"/><text x="120" y="161" text-anchor="middle" font-size="10" fill="#c62828">100%</text>
+  <rect x="195" y="146" width="50" height="22" rx="3" fill="#fdeceb"/><text x="220" y="161" text-anchor="middle" font-size="10" fill="#c62828">12</text>
+  <rect x="305" y="146" width="50" height="22" rx="3" fill="#e9f5ec"/><text x="330" y="161" text-anchor="middle" font-size="10" fill="#1e7d3c">0</text>
+  <text x="420" y="161" text-anchor="middle" font-size="10" fill="#c62828">CPU 瓶颈</text>
+  <text x="62" y="196" font-size="10.5" fill="#3d454e">内存</text>
+  <rect x="95" y="180" width="50" height="22" rx="3" fill="#fdf4e3"/><text x="120" y="195" text-anchor="middle" font-size="10" fill="#9a6400">60%</text>
+  <rect x="195" y="180" width="50" height="22" rx="3" fill="#fdeceb"/><text x="220" y="195" text-anchor="middle" font-size="10" fill="#c62828">GC 频繁</text>
+  <rect x="305" y="180" width="50" height="22" rx="3" fill="#e9f5ec"/><text x="330" y="195" text-anchor="middle" font-size="10" fill="#1e7d3c">0</text>
+  <text x="420" y="195" text-anchor="middle" font-size="10" fill="#c62828">GC 瓶颈</text>
+  <text x="62" y="230" font-size="10.5" fill="#3d454e">磁盘</text>
+  <rect x="95" y="214" width="50" height="22" rx="3" fill="#e9f5ec"/><text x="120" y="229" text-anchor="middle" font-size="10" fill="#1e7d3c">20%</text>
+  <rect x="195" y="214" width="50" height="22" rx="3" fill="#fdeceb"/><text x="220" y="229" text-anchor="middle" font-size="10" fill="#c62828">wait40%</text>
+  <rect x="305" y="214" width="50" height="22" rx="3" fill="#e9f5ec"/><text x="330" y="229" text-anchor="middle" font-size="10" fill="#1e7d3c">0</text>
+  <text x="420" y="229" text-anchor="middle" font-size="10" fill="#c62828">IO 瓶颈</text>
+  <text x="62" y="264" font-size="10.5" fill="#3d454e">连接池</text>
+  <rect x="95" y="248" width="50" height="22" rx="3" fill="#fdeceb"/><text x="120" y="263" text-anchor="middle" font-size="10" fill="#c62828">100%</text>
+  <rect x="195" y="248" width="50" height="22" rx="3" fill="#fdeceb"/><text x="220" y="263" text-anchor="middle" font-size="10" fill="#c62828">50</text>
+  <rect x="305" y="248" width="50" height="22" rx="3" fill="#fdeceb"/><text x="330" y="263" text-anchor="middle" font-size="10" fill="#c62828">30</text>
+  <text x="420" y="263" text-anchor="middle" font-size="10" fill="#c62828">池瓶颈</text>
+  <text x="250" y="302" text-anchor="middle" font-size="10.5" font-weight="700" fill="#c62828">口诀：U 高是瓶颈，S 高更是瓶颈，U 不高 S 高是隐形瓶颈</text>
+  <rect x="500" y="48" width="360" height="270" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="680" y="74" text-anchor="middle" font-size="12" font-weight="700" fill="#1a5fb4">三板斧使用顺序</text>
+  <rect x="530" y="92" width="300" height="44" rx="6" fill="#ffffff" stroke="#1a5fb4" stroke-width="1.2"/>
+  <text x="680" y="112" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a5fb4">一、USE 定资源</text>
+  <text x="680" y="128" text-anchor="middle" font-size="10" fill="#3d454e">CPU / 内存 / IO / 连接池，逐个过矩阵</text>
+  <polygon points="674,136 686,136 680,156" fill="#1a5fb4"/>
+  <rect x="530" y="156" width="300" height="44" rx="6" fill="#ffffff" stroke="#1a5fb4" stroke-width="1.2"/>
+  <text x="680" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a5fb4">二、火焰图定代码</text>
+  <text x="680" y="192" text-anchor="middle" font-size="10" fill="#3d454e">宽 = 耗时，y 轴 = 调用栈深度，找平顶</text>
+  <polygon points="674,200 686,200 680,220" fill="#1a5fb4"/>
+  <rect x="530" y="220" width="300" height="44" rx="6" fill="#ffffff" stroke="#1a5fb4" stroke-width="1.2"/>
+  <text x="680" y="240" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a5fb4">三、二分定链路位置</text>
+  <text x="680" y="256" text-anchor="middle" font-size="10" fill="#3d454e">三次二分定位到 1/8 粒度，同一观测点口径统一</text>
+  <text x="680" y="296" text-anchor="middle" font-size="10.5" font-weight="700" fill="#c62828">反模式：先看代码再看资源 = 优化 30% 却只快 2%</text>
+</svg>
+<figcaption><b>图 6</b> · USE 矩阵与三板斧顺序。<strong>先看资源再看代码</strong>——代码优化了 30%，结果瓶颈在网络往返，整体快 2%，是本图右下角的反模式。</figcaption>
+</figure>
+
+<div class="box blue">
+  <div class="h">火焰图三读法（面试区分度）</div>
+  <p>"火焰图的 y 轴是什么？"——答"时间"的直接不及格。<strong>y 轴是调用栈深度，时间在 x 轴宽度里</strong>。on-CPU 找计算热点、off-CPU 找等待（锁、IO）、差分火焰图（红蓝对比）看优化前后。工具：async-profiler、Arthas profiler（09 期六命令）。</p>
+</div>
+
+<h2><span class="n">L5</span>板斧一：算法与数据结构（收益上限 5 万倍）</h2>
+
+<p class="lead">四板斧里<strong>收益上限最高、代价最低</strong>的一板斧。算法复杂度从 O(n²) 到 O(n log n) 不是"快一点"，是<strong>换了一个数量级的世界</strong>。</p>
+
+<figure>
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">四种复杂度的对数刻度曲线：n=10⁶ 时 O(n²) 比 O(n log n) 慢 5 万倍</text>
+  <line x1="100" y1="280" x2="850" y2="280" stroke="#6b7683" stroke-width="1.5"/>
+  <line x1="100" y1="280" x2="100" y2="40" stroke="#6b7683" stroke-width="1.5"/>
+  <text x="475" y="308" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e">n（对数刻度：10¹ → 10⁶）</text>
+  <text x="42" y="165" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e" transform="rotate(-90 42 165)">操作次数（对数刻度）</text>
+  <text x="100" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">10</text>
+  <text x="250" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">10²</text>
+  <text x="400" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">10³</text>
+  <text x="550" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">10⁴</text>
+  <text x="700" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">10⁵</text>
+  <text x="850" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">10⁶</text>
+  <polyline points="100,270 250,264 400,260 550,258 700,256 850,254" fill="none" stroke="#1e7d3c" stroke-width="2.5"/>
+  <text x="836" y="248" text-anchor="end" font-size="10.5" font-weight="700" fill="#1e7d3c">O(log n)</text>
+  <polyline points="100,260 250,240 400,220 550,200 700,180 850,160" fill="none" stroke="#1a5fb4" stroke-width="2.5"/>
+  <text x="836" y="177" text-anchor="end" font-size="10.5" font-weight="700" fill="#1a5fb4">O(n)</text>
+  <polyline points="100,250 250,224 400,200 550,178 700,156 850,134" fill="none" stroke="#9a6400" stroke-width="2.5"/>
+  <text x="836" y="128" text-anchor="end" font-size="10.5" font-weight="700" fill="#9a6400">O(n log n)</text>
+  <polyline points="100,240 250,200 400,160 550,120 700,80 850,40" fill="none" stroke="#c62828" stroke-width="2.5"/>
+  <text x="836" y="34" text-anchor="end" font-size="10.5" font-weight="700" fill="#c62828">O(n²)</text>
+  <circle cx="850" cy="134" r="4" fill="#9a6400"/>
+  <circle cx="850" cy="40" r="4" fill="#c62828"/>
+  <rect x="110" y="42" width="300" height="110" rx="6" fill="#fdeceb" stroke="#c62828" stroke-width="1.2"/>
+  <text x="126" y="66" font-size="10.5" font-weight="700" fill="#c62828">n=10⁶ 对照：O(n²) 10¹² 次 = 1000 秒</text>
+  <text x="126" y="86" font-size="10.5" fill="#3d454e">O(n log n) 2×10⁷ 次 = 20ms（5 万倍）</text>
+  <text x="126" y="112" font-size="10.5" font-weight="700" fill="#c62828">边界：n 小于 1000 时差只有毫秒级</text>
+  <text x="126" y="132" font-size="10.5" fill="#3d454e">被常数因子淹没——小数据集别谈复杂度</text>
+</svg>
+<figcaption><b>图 7</b> · 复杂度对数刻度。<b>O(n²) 的曲线在 n=10 万处就冲出图外</b>——这张图是"算法优化值不值"的终极论据。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>复杂度</th><th>n=10⁶ 操作次数</th><th>耗时（单次 1ns）</th><th>相对 O(n log n)</th></tr></thead>
+<tbody>
+<tr><td>O(n²)</td><td>10¹²</td><td>1000 秒</td><td><strong>5 万倍慢</strong></td></tr>
+<tr><td>O(n log n)</td><td>2×10⁷</td><td>20ms</td><td>1 倍（基准）</td></tr>
+<tr><td>O(n)</td><td>10⁶</td><td>1ms</td><td>20 倍快</td></tr>
+<tr><td>O(log n)</td><td>20</td><td>20ns</td><td>100 万倍快</td></tr>
+</tbody>
+</table>
+
+<h3>四种实战变形（各有量化账）</h3>
+
+<ul>
+<li><strong>变形一：查找换 HashMap</strong>。<code>List.contains</code> O(n) vs <code>HashSet.contains</code> O(1)：1 万次查找 × 1 万元素 = 10⁸ vs 10⁴ 次比较，<strong>1 万倍</strong>。</li>
+<li><strong>变形二：逐条换批量</strong>。1000 次单条 insert（1ms/次）= 1s；批 100 条 × 10 批 = 100ms；一次多值 insert = 15ms。<strong>67 倍</strong>（衔接 L7）。</li>
+<li><strong>变形三：全扫换索引</strong>。全表扫 2000 万行 vs B+ 树 3 次 IO（05 期的 1170 扇出账）：<strong>百万倍</strong>。</li>
+<li><strong>变形四：重复计算换预处理</strong>。实时聚合改成预计算 + 查表：查询从 2s 到 20ms，<strong>100 倍</strong>。</li>
+</ul>
+
+<h3>代码解释：一次查找的量级差</h3>
+
+<pre data-lang="Java"><code><span class="c">// 反模式：在循环里对 List 做 contains —— O(n*m)</span>
+List&lt;Long&gt; allowIds = loadAllowIds();          <span class="c">// 1 万元素</span>
+List&lt;Order&gt; orders = loadOrders();             <span class="c">// 100 万条</span>
+List&lt;Order&gt; hit = <span class="k">new</span> ArrayList&lt;&gt;();
+<span class="k">for</span> (Order o : orders) {
+    <span class="k">if</span> (allowIds.contains(o.getUserId())) {    <span class="c">// 每次 O(n) 扫描</span>
+        hit.add(o);
+    }
+}
+<span class="c">// 总比较次数 = 100 万 × 1 万 = 10^11，秒级起步</span>
+
+<span class="c">// 优化：HashSet 换查找 —— O(n+m)</span>
+Set&lt;Long&gt; allowSet = <span class="k">new</span> HashSet&lt;&gt;(allowIds);  <span class="c">// 一次构建 O(m)</span>
+<span class="k">for</span> (Order o : orders) {
+    <span class="k">if</span> (allowSet.contains(o.getUserId())) {    <span class="c">// O(1) 哈希</span>
+        hit.add(o);
+    }
+}
+<span class="c">// 总操作 = 100 万 × 1 次哈希 + 1 万次构建 ≈ 10^6，毫秒级</span></code></pre>
+
+<div class="box green">
+  <div class="h">面试话术</div>
+  <p>不要说"用了 HashSet 快了"，要说"把查找从 O(n×m) 降到 O(n+m)，n=100 万 m=1 万时是 10¹¹ 降到 10⁶，<strong>5 个数量级</strong>"。数字让答案从"背过"变成"算过"。</p>
+</div>
+
+<h2><span class="n">L6</span>板斧二：并发（天花板是 Amdahl 定律）</h2>
+
+<p class="lead">并发是<strong>最容易被高估</strong>的一板斧。它不消灭工作量，只是把工作量摊到多个核上——摊不动的部分就是天花板。</p>
+
+<figure>
+<svg viewBox="0 0 900 350" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">Amdahl 定律：加速比 = 1 / (s + (1-s)/N)，s = 串行比例</text>
+  <line x1="90" y1="280" x2="850" y2="280" stroke="#6b7683" stroke-width="1.5"/>
+  <line x1="90" y1="280" x2="90" y2="50" stroke="#6b7683" stroke-width="1.5"/>
+  <text x="470" y="310" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e">核数 N</text>
+  <text x="42" y="170" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e" transform="rotate(-90 42 170)">加速比 S</text>
+  <text x="90" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">1</text>
+  <text x="242" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">4</text>
+  <text x="444" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">8</text>
+  <text x="850" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">16</text>
+  <line x1="90" y1="266" x2="444" y2="165" stroke="#6b7683" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="300" y="170" font-size="10" fill="#6b7683">理想线性 S=N</text>
+  <polyline points="90,266 141,253 242,230 444,195 850,155" fill="none" stroke="#c62828" stroke-width="2.5"/>
+  <text x="700" y="150" font-size="10.5" font-weight="700" fill="#c62828">s=5%</text>
+  <polyline points="90,266 141,254 242,236 444,212 850,193" fill="none" stroke="#9a6400" stroke-width="2.5"/>
+  <text x="700" y="212" font-size="10.5" font-weight="700" fill="#9a6400">s=10%</text>
+  <polyline points="90,266 141,256 242,244 444,232 850,222" fill="none" stroke="#6a3fa0" stroke-width="2.5"/>
+  <text x="700" y="240" font-size="10.5" font-weight="700" fill="#6a3fa0">s=20%</text>
+  <polyline points="90,266 141,252 242,224 444,173 850,80" fill="none" stroke="#1e7d3c" stroke-width="2.5"/>
+  <text x="700" y="92" font-size="10.5" font-weight="700" fill="#1e7d3c">s=1%</text>
+  <circle cx="444" cy="212" r="5" fill="#9a6400"/>
+  <text x="452" y="206" font-size="10.5" font-weight="700" fill="#9a6400">4.71×</text>
+  <text x="460" y="252" font-size="10.5" font-weight="700" fill="#c62828">8 核 + 10% 串行 = 4.71×，不是 8×——一半的核白买</text>
+  <rect x="110" y="52" width="300" height="76" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="126" y="76" font-size="11" font-weight="700" fill="#c62828">8 核下的加速比上限</text>
+  <text x="126" y="96" font-size="10.5" fill="#3d454e">s=1% → 7.48× · s=5% → 5.93×</text>
+  <text x="126" y="114" font-size="10.5" fill="#3d454e">s=10% → 4.71× · s=20% → 3.33×</text>
+</svg>
+<figcaption><b>图 8</b> · Amdahl 加速比曲线。<strong>加核的边际收益递减到零</strong>——"8 核机器 10% 串行最多快多少"的正确答案是 4.7 倍，答 8 倍的暴露没读过 Amdahl。</figcaption>
+</figure>
+
+<h3>锁的代价账（3 期讲过机制，这里只算钱）</h3>
+
+<table>
+<thead><tr><th>同步方式</th><th>单次耗时</th><th>1000 万次</th><th>适用场景</th></tr></thead>
+<tbody>
+<tr><td>无锁 CAS</td><td>~10ns</td><td>100ms</td><td>计数、状态位</td></tr>
+<tr><td>偏向锁（历史）</td><td>~20ns</td><td>200ms</td><td>单线程反复进入</td></tr>
+<tr><td>轻量级锁自旋</td><td>~40ns</td><td>400ms</td><td>低竞争</td></tr>
+<tr><td>重量级锁（阻塞）</td><td>~1μs</td><td>10 秒</td><td>高竞争兜底</td></tr>
+<tr><td>粗粒度长临界区</td><td>~10μs+</td><td>100 秒+</td><td><strong>反模式</strong></td></tr>
+</tbody>
+</table>
+
+<h3>代码解释：临界区里的 IO 是自伤</h3>
+
+<pre data-lang="Java"><code><span class="c">// 反模式：锁内做 IO —— 持锁 10ms，100 线程排队 = 1 秒吞吐</span>
+<span class="k">public synchronized void</span> save(Order o) {
+    validate(o);
+    repository.save(o);        <span class="c">// DB 写入 10ms，持锁期间所有线程阻塞</span>
+    auditLog.write(o);         <span class="c">// 远程日志 5ms，雪上加霜</span>
+}
+
+<span class="c">// 优化：锁只包共享状态，IO 移出锁外</span>
+<span class="k">private final</span> StampedLock lock = <span class="k">new</span> StampedLock();
+
+<span class="k">public void</span> save(Order o) {
+    validate(o);                       <span class="c">// 无共享，不加锁</span>
+    <span class="k">long</span> stamp = lock.writeLock();
+    <span class="k">try</span> {
+        state.update(o);               <span class="c">// 只锁内存中的共享状态，微秒级</span>
+    } <span class="k">finally</span> {
+        lock.unlockWrite(stamp);
+    }
+    repository.save(o);                <span class="c">// IO 移出锁外</span>
+    auditLog.write(o);
+}</code></pre>
+
+<div class="box amber">
+  <div class="h">量化收益与边界</div>
+  <p>持锁时间从 15ms 降到 0.05ms，<strong>300 倍</strong>，100 并发下的吞吐从 67/s 到 20000/s（锁排队消失）。</p>
+  <p><strong>并发的边界</strong>：数据量小于 1 万、并发低于 4 时，fork/join 与并行流的调度开销是负收益。并发优化只在"CPU 密集 × 大数据 × 高并发"三者同时成立时才划算。</p>
+</div>
+
+<h2><span class="n">L7</span>板斧三：IO（批量化是百倍收益）</h2>
+
+<p class="lead">IO 是后端最贵的操作：<strong>CPU 1ns vs 磁盘 1ms vs 网络 1ms vs 跨机房 50ms</strong>——差 5~7 个数量级。IO 优化的核心只有四个字：<strong>减少次数</strong>。</p>
+
+<figure>
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">1000 条数据入库的三种写法（横条为对数刻度，每格 10 倍）</text>
+  <text x="170" y="66" text-anchor="end" font-size="11" font-weight="700" fill="#3d454e">逐条 insert</text>
+  <rect x="180" y="50" width="600" height="28" rx="4" fill="#c62828" stroke="#8e1c1c" stroke-width="1"/>
+  <text x="792" y="69" font-size="11" font-weight="700" fill="#c62828">1000ms · 1000 次</text>
+  <text x="170" y="118" text-anchor="end" font-size="11" font-weight="700" fill="#3d454e">JDBC batch 50</text>
+  <rect x="180" y="102" width="380" height="28" rx="4" fill="#9a6400" stroke="#6d4600" stroke-width="1"/>
+  <text x="572" y="121" font-size="11" font-weight="700" fill="#9a6400">80ms · 20 次</text>
+  <text x="170" y="170" text-anchor="end" font-size="11" font-weight="700" fill="#3d454e">多值 insert</text>
+  <rect x="180" y="154" width="236" height="28" rx="4" fill="#1e7d3c" stroke="#145626" stroke-width="1"/>
+  <text x="428" y="173" font-size="11" font-weight="700" fill="#1e7d3c">15ms · 1 次（基准）</text>
+  <text x="170" y="222" text-anchor="end" font-size="11" font-weight="700" fill="#3d454e">异步批量</text>
+  <rect x="180" y="206" width="60" height="28" rx="4" fill="#1a5fb4" stroke="#123f76" stroke-width="1"/>
+  <text x="252" y="225" font-size="11" font-weight="700" fill="#1a5fb4">主线程 2ms · 1 次</text>
+  <rect x="560" y="252" width="300" height="60" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="578" y="276" font-size="11" font-weight="700" fill="#1e7d3c">总耗时 ≈ 次数 × 单次</text>
+  <text x="578" y="298" font-size="10.5" fill="#3d454e">次数 1000→1 是质变；单次 1ms→15ms 是量变</text>
+  <text x="60" y="276" font-size="11" font-weight="700" fill="#c62828">67 倍</text>
+  <text x="60" y="298" font-size="10.5" fill="#3d454e">逐条 vs 多值的差距</text>
+  <text x="180" y="322" font-size="9.5" fill="#6b7683">对数刻度：条形长度 = log10(耗时) × 200px</text>
+</svg>
+<figcaption><b>图 9</b> · IO 批量化账。<strong>次数的权重碾压单次</strong>——批量是"吞吐换延迟"的显式交易（第三象限操作），必须知道自己在第三象限。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>写法</th><th>往返次数</th><th>单次耗时</th><th>总耗时</th><th>相对批量化</th></tr></thead>
+<tbody>
+<tr><td>逐条 insert</td><td>1000</td><td>1ms</td><td>1000ms</td><td><strong>67 倍慢</strong></td></tr>
+<tr><td>JDBC batch（每批 50）</td><td>20</td><td>4ms</td><td>80ms</td><td>5.3 倍慢</td></tr>
+<tr><td>多值 insert（每批 1000）</td><td>1</td><td>15ms</td><td>15ms</td><td>1 倍（基准）</td></tr>
+<tr><td>异步批量 + 刷盘</td><td>1</td><td>15ms（异步）</td><td>主线程 2ms</td><td>主线程 7.5 倍快</td></tr>
+</tbody>
+</table>
+
+<h3>五招 IO 优化的收益阶梯</h3>
+
+<ul>
+<li><strong>招一：合并写</strong>。日志从逐行 flush 改成缓冲 4KB 刷盘：写次数从 1000 降到 1，吞吐 50 倍。</li>
+<li><strong>招二：批量读</strong>。循环查库改 <code>IN</code> 一次查：N+1 查询变 2 次（24 期讲过 N+1 往返账）。</li>
+<li><strong>招三：异步化</strong>。主线程不等 IO。<strong>注意</strong>：异步化不减少总工作量，只把延迟从"和"变"最大值"——3 个 100ms 并行 = 100ms 而非 300ms，但如果全是 CPU 密集则毫无用处。</li>
+<li><strong>招四：零拷贝</strong>。文件传输从 4 次拷贝 4 次切换降到 2 次（19 期讲过 sendfile 与四种失效条件）。</li>
+<li><strong>招五：连接复用</strong>。短连接改长连接：TCP 三次握手 + TLS（37 期实测 4 RTT）每次省掉，1000 次请求省 3000ms。</li>
+</ul>
+
+<h3>代码解释：N+1 查询的批量改写</h3>
+
+<pre data-lang="Java"><code><span class="c">// 反模式：N+1 查询 —— 1 次列表 + 100 次详情 = 101 次往返</span>
+List&lt;Order&gt; orders = orderDao.listByUser(userId);   <span class="c">// 1 次</span>
+<span class="k">for</span> (Order o : orders) {
+    o.setItems(itemDao.listByOrder(o.getId()));     <span class="c">// 100 次！</span>
+}
+
+<span class="c">// 优化一：批量查 + 内存组装 —— 2 次往返</span>
+List&lt;Order&gt; orders = orderDao.listByUser(userId);                    <span class="c">// 1 次</span>
+List&lt;Long&gt; orderIds = orders.stream().map(Order::getId).toList();
+Map&lt;Long, List&lt;Item&gt;&gt; grouped = itemDao.listByOrders(orderIds)       <span class="c">// 1 次 IN 查询</span>
+        .stream().collect(Collectors.groupingBy(Item::getOrderId));
+orders.forEach(o -&gt; o.setItems(grouped.getOrDefault(o.getId(), List.of())));
+<span class="c">// 101 次 → 2 次，50 倍；跨机房 5ms RTT 时是 505ms → 10ms</span></code></pre>
+
+<h2><span class="n">L8</span>板斧四：缓存（命中率是放大器）</h2>
+
+<p class="lead">缓存的本质是<strong>用空间和一致性风险换时间</strong>。它不消除计算，只是让计算次数变少——放大倍数完全由命中率决定。</p>
+
+<figure>
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">命中率放大公式：等效算力 = 原算力 / (1 − 命中率)（纵轴为对数刻度）</text>
+  <line x1="110" y1="280" x2="850" y2="280" stroke="#6b7683" stroke-width="1.5"/>
+  <line x1="110" y1="280" x2="110" y2="50" stroke="#6b7683" stroke-width="1.5"/>
+  <text x="480" y="310" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e">缓存命中率</text>
+  <text x="46" y="170" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e" transform="rotate(-90 46 170)">等效放大倍数</text>
+  <text x="110" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">0%</text>
+  <text x="240" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">50%</text>
+  <text x="380" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">90%</text>
+  <text x="520" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">95%</text>
+  <text x="660" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">99%</text>
+  <text x="850" y="296" text-anchor="middle" font-size="9.5" fill="#6b7683">99.9%</text>
+  <text x="102" y="284" text-anchor="end" font-size="9.5" fill="#6b7683">1×</text>
+  <text x="102" y="214" text-anchor="end" font-size="9.5" fill="#6b7683">10×</text>
+  <text x="102" y="144" text-anchor="end" font-size="9.5" fill="#6b7683">100×</text>
+  <text x="102" y="74" text-anchor="end" font-size="9.5" fill="#6b7683">1000×</text>
+  <polyline points="110,280 240,259 380,210 520,189 660,140 850,70" fill="none" stroke="#1a5fb4" stroke-width="2.5"/>
+  <circle cx="110" cy="280" r="4" fill="#1a5fb4"/>
+  <circle cx="240" cy="259" r="4" fill="#1a5fb4"/>
+  <circle cx="380" cy="210" r="4" fill="#1a5fb4"/>
+  <circle cx="520" cy="189" r="4" fill="#9a6400"/>
+  <circle cx="660" cy="140" r="4" fill="#9a6400"/>
+  <circle cx="850" cy="70" r="4" fill="#1e7d3c"/>
+  <text x="240" y="248" text-anchor="middle" font-size="10" fill="#3d454e">2×</text>
+  <text x="386" y="203" font-size="10" fill="#3d454e">10×</text>
+  <text x="520" y="176" text-anchor="middle" font-size="10" fill="#9a6400">20×</text>
+  <text x="660" y="128" text-anchor="middle" font-size="10" fill="#9a6400">100×</text>
+  <text x="770" y="63" font-size="10" fill="#1e7d3c">1000×</text>
+  <rect x="380" y="56" width="300" height="60" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="396" y="80" font-size="11" font-weight="700" fill="#9a6400">95% → 99% 不是"+4 个百分点"</text>
+  <text x="396" y="100" font-size="10.5" fill="#3d454e">是 20× → 100×，等效算力差 5 倍</text>
+</svg>
+<figcaption><b>图 10</b> · 命中率放大曲线。<strong>低命中率区间收益最大，高命中率区间每 0.1% 都值钱但越来越难</strong>。反向账：稳态命中率和瞬时穿透要分开算。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>命中率</th><th>穿透到 DB</th><th>等效放大</th><th>1000 QPS 实际到 DB</th></tr></thead>
+<tbody>
+<tr><td>0%</td><td>100%</td><td>1×</td><td>1000</td></tr>
+<tr><td>90%</td><td>10%</td><td>10×</td><td>100</td></tr>
+<tr><td>95%</td><td>5%</td><td>20×</td><td>50</td></tr>
+<tr><td>99%</td><td>1%</td><td>100×</td><td>10</td></tr>
+<tr><td>99.9%</td><td>0.1%</td><td>1000×</td><td>1</td></tr>
+</tbody>
+</table>
+
+<h3>缓存的三笔隐性成本</h3>
+
+<ul>
+<li><strong>成本一：一致性</strong>。17 期推导过"双写失败率是乘法"：0.9995 × 0.999 = 99.85% → 每天 150 条脏缓存 → 1.35 亿次脏读。缓存省下的 10ms，可能换来脏数据的资损。</li>
+<li><strong>成本二：内存</strong>。14 期算过 100 万条 Map 的 40MB 账。缓存 1 亿元素 = 4GB+。<strong>缓存的是热点，不是全量</strong>（Zipf：1% 的 key 承担 50% 流量，17 期）。</li>
+<li><strong>成本三：维护复杂度</strong>。过期策略、穿透防护、击穿互斥、雪崩随机化（06 期）、热 key 探测（17 期）——每一项都是代码与故障面。</li>
+</ul>
+
+<div class="box red">
+  <div class="h">决策规则：什么时候不该加缓存</div>
+  <p><strong>不该加</strong>：写多读少、强一致读（余额、库存扣减后读取）、数据集小于内存表扫描成本、命中率预计低于 50%。</p>
+  <p>面试区分度："什么数据不该进缓存？"——答"不常读的"只是及格；答"<strong>强一致读、写多读少、以及命中率算不过账的</strong>（命中率 50% 时等效放大只有 2×，不如直接优化 DB）"是优秀。</p>
+</div>
+
+<h2><span class="n">L9</span>优化的度量：怎么证明"真的快了"</h2>
+
+<p class="lead">优化做完不等于有效。<strong>没有度量的优化是自我安慰</strong>——这是本系列见过最多的伪工程。</p>
+
+<h3>四步度量闭环</h3>
+
+<ul>
+<li><strong>第一步：同口径基线</strong>。优化前的 P50/P90/P99 + 吞吐 + 资源，压测模型、机器规格、数据分布、缓存状态五项对齐。任何一项不对齐，对比就是无效的。</li>
+<li><strong>第二步：A/B 对照</strong>。同一流量分成两组（或影子流量），一组走新代码一组走旧代码，同时段对比。<strong>单组前后对比会被流量波动污染</strong>。</li>
+<li><strong>第三步：分位数对比</strong>。对比 P50/P90/P99/P999 四个点，不是平均值。28 期实测：按请求数加权平均 P99 比裸平均<strong>更错</strong>（低估 76.2%）。</li>
+<li><strong>第四步：置信区间</strong>。P99 的样本量要求：至少 1 万个请求才有 100 个尾部样本。1000 个请求的 P99 是第 999 名的值，置信区间宽到没有意义。</li>
+</ul>
+
+<div class="box amber">
+  <div class="h">辛普森悖论：全局变好但每个接口都变慢</div>
+  <p>优化了慢接口（原本占 30% 流量、耗时 1s），它变快（500ms）后<strong>流量占比上升到 60%</strong>，全局加权平均延迟从 400ms "降到" 350ms——但<strong>每个接口的延迟都没变好</strong>，全局数字只是流量结构变了。</p>
+  <p><strong>防御</strong>：分接口看分位数 + 固定流量配比再对比。只看全局平均的优化报告一律打回。能主动提"辛普森悖论"的候选人，在"你怎么证明优化有效"这题上直接进优秀档。</p>
+</div>
+
+<h3>代码解释：A/B 影子流量采样骨架</h3>
+
+<pre data-lang="Java"><code><span class="c">// 影子流量对比：新旧实现同时跑，只返回旧结果，记录两侧耗时</span>
+<span class="k">public</span> OrderResult handle(OrderRequest req) {
+    <span class="k">long</span> t0 = System.nanoTime();
+    OrderResult oldR = oldService.handle(req);      <span class="c">// 生产路径</span>
+    <span class="k">long</span> t1 = System.nanoTime();
+    <span class="k">if</span> (shadowSampler.shouldSample(req)) {          <span class="c">// 1% 采样，避免成本失控</span>
+        <span class="k">try</span> {
+            OrderResult newR = newService.handle(req);  <span class="c">// 影子路径，结果丢弃</span>
+            metrics.record(<span class="s">"shadow"</span>, t1 - t0, System.nanoTime() - t1,
+                    Objects.equals(oldR, newR));
+        } <span class="k">catch</span> (Exception e) {
+            metrics.recordShadowError(e);           <span class="c">// 影子失败不影响生产</span>
+        }
+    }
+    <span class="k">return</span> oldR;
+}</code></pre>
+
+<p><strong>三个易错点</strong>：影子调用的下游依赖要隔离（别把 DB 压垮）、采样率控制成本、结果对比要处理随机字段（时间戳、traceId）。</p>
+
+<h2><span class="n">L10</span>回退与风险控制：优化是负债</h2>
+
+<p class="lead">每一条优化都在增加系统复杂度——<strong>优化是负债，不是资产</strong>。没有回退预案的优化，等于拿生产做实验。</p>
+
+<figure>
+<svg viewBox="0 0 900 310" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">灰度四步阶梯与回退开关：每步至少观察一个完整业务周期</text>
+  <rect x="60" y="200" width="170" height="56" rx="6" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="145" y="224" text-anchor="middle" font-size="12" font-weight="700" fill="#1e7d3c">1% 流量</text>
+  <text x="145" y="244" text-anchor="middle" font-size="10" fill="#3d454e">验证功能正确性</text>
+  <rect x="250" y="152" width="170" height="104" rx="6" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="335" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#1a5fb4">10% 流量</text>
+  <text x="335" y="202" text-anchor="middle" font-size="10" fill="#3d454e">性能指标真实下降</text>
+  <text x="335" y="222" text-anchor="middle" font-size="10" fill="#3d454e">P99 对比同口径基线</text>
+  <rect x="440" y="104" width="170" height="152" rx="6" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="525" y="136" text-anchor="middle" font-size="12" font-weight="700" fill="#9a6400">50% 流量</text>
+  <text x="525" y="156" text-anchor="middle" font-size="10" fill="#3d454e">容量与依赖验证</text>
+  <text x="525" y="176" text-anchor="middle" font-size="10" fill="#3d454e">缓存命中率 / DB QPS</text>
+  <text x="525" y="196" text-anchor="middle" font-size="10" fill="#3d454e">连接池水位在预算内</text>
+  <rect x="630" y="56" width="170" height="200" rx="6" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="715" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#c62828">100% 全量</text>
+  <text x="715" y="112" text-anchor="middle" font-size="10" fill="#3d454e">观察 24 小时</text>
+  <text x="715" y="132" text-anchor="middle" font-size="10" fill="#3d454e">确认无长尾问题</text>
+  <text x="715" y="152" text-anchor="middle" font-size="10" fill="#3d454e">GC / 内存泄漏显现</text>
+  <text x="715" y="172" text-anchor="middle" font-size="10" fill="#3d454e">需要时间（21 期）</text>
+  <polygon points="80,270 80,286 56,278" fill="#c62828"/>
+  <line x1="80" y1="278" x2="810" y2="278" stroke="#c62828" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="445" y="298" text-anchor="middle" font-size="10.5" font-weight="700" fill="#c62828">回退通道：功能开关（秒级）· 双写/双读 · 影子流量随时可关</text>
+</svg>
+<figcaption><b>图 11</b> · 灰度阶梯。<strong>每步观察至少一个完整业务周期</strong>，性能优化还要含一个峰值周期；100% 后仍要看 24 小时——内存泄漏类问题显现需要时间。</figcaption>
+</figure>
+
+<h3>回退三板斧</h3>
+
+<ul>
+<li><strong>板斧一：功能开关（Feature Flag）</strong>。新旧路径用配置切换，回退 = 改配置秒级生效。<strong>开关必须有负责人和删除期限</strong>——永久开关是新债。</li>
+<li><strong>板斧二：双写/双读</strong>。数据结构改造时新旧并写，读走旧结构。回退 = 停新写、旧结构完好（16 期讲过双写三时序）。</li>
+<li><strong>板斧三：影子流量</strong>。L9 的 A/B 采样本身就是回退保障——新路径出问题直接关采样。</li>
+</ul>
+
+<div class="box red">
+  <div class="h">三条回退红线</div>
+  <p>- <strong>红线一</strong>：不可逆的数据变更没有优化资格。改存储结构、改消息格式，必须有双写期和对账（34 期）。</p>
+  <p>- <strong>红线二</strong>：优化和功能不混在一个灰度里。混在一起出问题说不清是谁的锅。</p>
+  <p>- <strong>红线三</strong>：回退预案要演练。没演练过的回退等于没有——故障时照着文档跑一遍才发现文档是错的。</p>
+</div>
+
+<h2><span class="n">L11</span>反模式七条：面试里的"死亡答案"</h2>
+
+<ul>
+<li><strong>反模式一：过早优化</strong>。"这里可能慢，我先优化了"——没有基线数据支撑的优化全部是负债。</li>
+<li><strong>反模式二：银弹思维</strong>。"换 Go/换 Rust/上微服务就快了"。37 期实测过：TLS、网络往返、DB 查询占大头时，语言运行时的差异是 20% 而不是 20 倍。<strong>先定位再谈换</strong>。</li>
+<li><strong>反模式三：局部优化全局变慢</strong>。把 DB 计算挪到应用层（DB 快了 50ms，应用 CPU 涨 30%、GC 变频繁、整体更慢）。L0 的四象限里这是第四象限。</li>
+<li><strong>反模式四：平均值幻觉</strong>。"平均延迟 50ms"掩盖了 1% 的 5 秒请求。汇报优化成果只用平均值的，直接进不及格档。</li>
+<li><strong>反模式五：压测环境失真</strong>。压测机与生产配置不同、数据分布不同、缓存冷热不同。压出 10000 QPS 上生产 300 就打满的事故，根因全在环境失真。</li>
+<li><strong>反模式六：优化不度量</strong>。"改完上线了，应该快了"——没有 A/B 对比的优化，三个月后没人知道它是否还在生效。</li>
+<li><strong>反模式七：优化不回退</strong>。改完没有开关、没有双写、没有演练。出问题只能回滚整个版本，把无关功能一起带走。</li>
+</ul>
+
+<h2><span class="n">L12</span>案例串讲：800ms 到 80ms 的决策链</h2>
+
+<p class="lead">12 期讲过这个案例的技术细节（GC 日志、Eden 推导）。本期只复盘<strong>决策顺序</strong>——五步里每一步为什么这么做，这是面试里"讲讲你的优化经历"的满分骨架。</p>
+
+<figure>
+<svg viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" role="img">
+  <text x="450" y="24" text-anchor="middle" font-size="13" fill="#6b7683">812ms → 96ms 的四段收益阶梯：四板斧各贡献一截，没有银弹</text>
+  <line x1="90" y1="272" x2="850" y2="272" stroke="#6b7683" stroke-width="1.5"/>
+  <line x1="90" y1="272" x2="90" y2="40" stroke="#6b7683" stroke-width="1.5"/>
+  <text x="470" y="302" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e">优化阶段</text>
+  <text x="40" y="160" text-anchor="middle" font-size="11" font-weight="700" fill="#3d454e" transform="rotate(-90 40 160)">P99 延迟</text>
+  <rect x="110" y="48" width="120" height="224" fill="#c62828" stroke="#8e1c1c" stroke-width="1"/>
+  <text x="170" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="#c62828">812ms</text>
+  <text x="170" y="164" text-anchor="middle" font-size="10" fill="#ffffff">基线</text>
+  <rect x="270" y="128" width="120" height="144" fill="#9a6400" stroke="#6d4600" stroke-width="1"/>
+  <text x="330" y="122" text-anchor="middle" font-size="11" font-weight="700" fill="#9a6400">512ms</text>
+  <text x="330" y="204" text-anchor="middle" font-size="10" fill="#ffffff">序列化 −300</text>
+  <rect x="430" y="186" width="120" height="86" fill="#1a5fb4" stroke="#123f76" stroke-width="1"/>
+  <text x="490" y="180" text-anchor="middle" font-size="11" font-weight="700" fill="#1a5fb4">312ms</text>
+  <text x="490" y="234" text-anchor="middle" font-size="10" fill="#ffffff">缓存 −200</text>
+  <rect x="590" y="218" width="120" height="54" fill="#6a3fa0" stroke="#4a2b74" stroke-width="1"/>
+  <text x="650" y="212" text-anchor="middle" font-size="11" font-weight="700" fill="#6a3fa0">182ms</text>
+  <text x="650" y="250" text-anchor="middle" font-size="10" fill="#ffffff">锁 −130</text>
+  <rect x="750" y="242" width="90" height="30" fill="#1e7d3c" stroke="#145626" stroke-width="1"/>
+  <text x="795" y="236" text-anchor="middle" font-size="11" font-weight="700" fill="#1e7d3c">96ms</text>
+  <text x="795" y="262" text-anchor="middle" font-size="9" fill="#ffffff">GC −86</text>
+  <rect x="545" y="52" width="315" height="104" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="561" y="76" font-size="11" font-weight="700" fill="#1e7d3c">总收益 8.5 倍的构成</text>
+  <text x="561" y="98" font-size="10.5" fill="#3d454e">算法/序列化 3 倍 · 缓存 1.7 倍</text>
+  <text x="561" y="120" font-size="10.5" fill="#3d454e">并发 1.4 倍 · JVM 1.2 倍</text>
+  <text x="561" y="142" font-size="10.5" font-weight="700" fill="#c62828">大头在代码层，不在参数层</text>
+</svg>
+<figcaption><b>图 12</b> · 收益阶梯。<strong>优化不是找到一个开关，是按收益从大到小逐个兑现，每步都可回退</strong>。目标 96ms 已低于 SLO 200ms 且留了一倍余量——剩下的收益不值得为它加复杂度。</figcaption>
+</figure>
+
+<h3>五步决策链</h3>
+
+<table>
+<thead><tr><th>步</th><th>动作</th><th>发现</th><th>决策依据</th></tr></thead>
+<tbody>
+<tr><td>一、量基线</td><td>同口径压测记录 P99=812ms、QPS=340</td><td>无</td><td>没有基线不动手</td></tr>
+<tr><td>二、定资源</td><td>USE 分析：CPU 45%、GC 频繁、DB IO wait 高</td><td>两个候选瓶颈</td><td>U 不高但 S 高，先查 GC 与 DB</td></tr>
+<tr><td>三、切链路</td><td>二分三刀：网络 20ms / 应用 620ms / DB 170ms</td><td>应用段占 76%</td><td>瓶颈在应用，进火焰图</td></tr>
+<tr><td>四、选板斧</td><td>火焰图：40% 序列化、25% 重复计算、15% 锁</td><td>三个热点</td><td>序列化→算法/IO；重复计算→缓存；锁→并发</td></tr>
+<tr><td>五、验证收口</td><td>三轮 A/B：−300 / −200 / −130ms</td><td>P99 96ms、QPS 1180</td><td>每轮独立灰度，开关可回退</td></tr>
+</tbody>
+</table>
+
+<h3>这个案例的三个区分度答案</h3>
+
+<ul>
+<li><strong>问题：为什么先查 GC 不先改代码？</strong>——USE 显示 U 不高但 S 高，说明是隐形瓶颈；盲目改代码可能优化了根本不执行的路径。</li>
+<li><strong>问题：为什么序列化优化排第一？</strong>——火焰图宽度说话，40% 的占比意味着理论上限就是 1/0.6 = 1.67 倍，先兑现最大块。</li>
+<li><strong>问题：怎么知道优化到位了？</strong>——目标是 P99 ≤ 200ms（L2 的 SLO），96ms 已达标且留了一倍余量，剩下的收益不值得为它加复杂度（L10 的"优化是负债"）。</li>
+</ul>
+
+<h2><span class="n">L13</span>数字速查（本期 22 个可算的数）</h2>
+
+<table>
+<thead><tr><th>数字</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>200ms</td><td>一笔完整的端到端延迟预算示例</td></tr>
+<tr><td>43.2 分钟</td><td>99.9% SLO 的月错误预算</td></tr>
+<tr><td>4.32 分钟</td><td>99.99% SLO 的月错误预算（10 倍难度）</td></tr>
+<tr><td>60%~70%</td><td>生产水位定在压测拐点的比例</td></tr>
+<tr><td>10¹¹ vs 10⁶</td><td>List.contains vs HashSet 的比较次数</td></tr>
+<tr><td>5 万倍</td><td>O(n²) vs O(n log n) 在 n=10⁶ 的差距</td></tr>
+<tr><td>4.71 倍</td><td>8 核 + 10% 串行的 Amdahl 加速比上限</td></tr>
+<tr><td>1.60 倍</td><td>8 核 + 50% 串行的加速比（并发不值）</td></tr>
+<tr><td>10ns vs 1μs</td><td>CAS vs 重量级锁的单次耗时差 100 倍</td></tr>
+<tr><td>15ms → 0.05ms</td><td>锁内 IO 移出后的持锁时间（300 倍）</td></tr>
+<tr><td>1000 → 1</td><td>批量化把 IO 往返次数压缩的量级</td></tr>
+<tr><td>67 倍</td><td>逐条 insert vs 多值 insert 的耗时差</td></tr>
+<tr><td>101 → 2</td><td>N+1 查询改批量后的往返次数</td></tr>
+<tr><td>1/(1-h)</td><td>缓存命中率放大公式</td></tr>
+<tr><td>20× → 100×</td><td>命中率 95% → 99% 的等效算力（5 倍差异）</td></tr>
+<tr><td>1 万个</td><td>P99 有意义的最少请求数</td></tr>
+<tr><td>76.2%</td><td>加权平均 P99 相对真实 P99 的低估幅度（28 期实测）</td></tr>
+<tr><td>1%→10%→50%→100%</td><td>灰度四步标准节奏</td></tr>
+<tr><td>1ns / 1ms / 50ms</td><td>CPU / 磁盘 / 跨机房的单次操作耗时差</td></tr>
+<tr><td>812 → 96ms</td><td>案例总收益 8.5 倍</td></tr>
+<tr><td>4 倍</td><td>大头在代码层（3 倍）vs 参数层（1.2 倍）的量级差</td></tr>
+<tr><td>0</td><td>没有回退预案的优化所具备的上生产资格</td></tr>
+</tbody>
+</table>
+
+<h2><span class="n">L14</span>十四条常见问答（由浅入深）</h2>
+
+<div class="qa"><div class="q">性能优化的一般流程是什么？</div><div class="a">先定目标（SLO/预算分解）→ 量基线 → 定位瓶颈（USE/火焰图/二分）→ 选板斧（算法/并发/IO/缓存）→ A/B 度量 → 灰度上线 + 回退预案。五步缺一不可，顺序不能乱。</div></div>
+
+<div class="qa"><div class="q">为什么优化要看 P99 而不是平均延迟？</div><div class="a">平均值会被头部少量慢请求稀释掉，用户体感恰恰由尾部决定。1% 的 2 秒请求在平均值里只贡献 20ms，但每 100 个用户就有 1 人等 2 秒。SLO 必须定在分位数上。</div></div>
+
+<div class="qa"><div class="q">什么是延迟预算分解？</div><div class="a">把端到端总预算按跳拆解（如 200ms 拆给握手/网关/应用/DB/回程），每跳有独立预算，下游预算必须小于上游剩余。好处是"慢在哪一跳"一眼可见，且超时配置有依据。</div></div>
+
+<div class="qa"><div class="q">Amdahl 定律说明了什么？</div><div class="a">加速比受串行比例限制：<code>S = 1/(s+(1-s)/N)</code>。8 核下 10% 串行最多 4.7 倍。<strong>加机器前先消灭串行</strong>，否则核数翻倍只换来 20% 提升。</div></div>
+
+<div class="qa"><div class="q">什么时候该用并发优化？</div><div class="a">CPU 密集 × 大数据量 × 高并发三者同时成立。小数据集（小于 1 万）或 IO 密集为主时，并发的调度开销是负收益；IO 密集优先用异步化/批量化。</div></div>
+
+<div class="qa"><div class="q">批量化的收益来自哪里？</div><div class="a">来自"次数的权重碾压单次"：1000 次 × 1ms = 1s，1 次 × 15ms = 15ms。批量是吞吐换延迟的交易，批量越大吞吐越高但单条延迟越大，要按业务延迟容忍度选批大小。</div></div>
+
+<div class="qa"><div class="q">缓存命中率多少才值得加？</div><div class="a">用放大公式 <code>1/(1-h)</code> 算账：命中率 50% 只有 2 倍，不如优化 DB；90% 是 10 倍，值得加；99% 是 100 倍，必加。同时算穿透的瞬时风险（击穿时是 0% 命中）。</div></div>
+
+<div class="qa"><div class="q">怎么证明优化真的有效？</div><div class="a">同口径基线 + A/B 对照 + 分位数对比（不是平均值）+ 足够样本量（P99 至少 1 万请求）。警惕辛普森悖论：全局变好可能只是流量结构变了。</div></div>
+
+<div class="qa"><div class="q">什么是辛普森悖论在性能优化里的表现？</div><div class="a">全局加权延迟下降，但每个接口的延迟都没变好甚至变慢——因为慢接口优化后流量占比上升，拉低了加权平均。防御：分接口看分位数 + 固定流量配比。</div></div>
+
+<div class="qa"><div class="q">优化上线的灰度节奏怎么定？</div><div class="a">1%（功能正确）→ 10%（性能达标）→ 50%（容量与依赖）→ 100%（观察 24 小时）。每步观察至少一个完整业务周期，性能优化还要含一个峰值周期。</div></div>
+
+<div class="qa"><div class="q">为什么说优化是负债？</div><div class="a">每条优化都增加复杂度（分支、开关、双写、缓存一致性）。收益递减而复杂度递增，所以达标就停——"继续优化"和"把代码改得没法维护"之间只差一个数字目标。</div></div>
+
+<div class="qa"><div class="q">压测环境和生产环境的差异会带来什么问题？</div><div class="a">压测容量虚高（机器配置高）、风险盲区（数据分布/缓存冷热/依赖不同）。压测必须对齐五项：机器规格、数据分布、缓存状态、流量模型（开环/闭环）、依赖拓扑。</div></div>
+
+<div class="qa"><div class="q">火焰图怎么读？瓶颈在哪？</div><div class="a">横轴是采样占比（宽度=耗时），纵轴是调用栈深度。找<strong>平顶</strong>（宽的顶层函数）——它就是 CPU 热点；窄而高的尖塔是被大量调用的小函数。on-CPU 找计算热点，off-CPU 找等待（锁/IO）。</div></div>
+
+<div class="qa"><div class="q">优化做得差不多了，怎么判断该停手？</div><div class="a">对照 L2 的 SLO：达标且留有余量（通常 2 倍）就停。剩下的收益要按"每毫秒复杂度成本"衡量——如果下一项优化需要引入缓存/异步/分布式协调而收益小于 20%，不值。<strong>优秀工程师的标志是知道什么时候不优化</strong>。</div></div>
+
+<h2><span class="n">L15</span>三道模拟面试题（四档回答对照）</h2>
+
+<div class="mt">
+  <div class="qh"><span>模拟题一</span>线上接口 P99 从 200ms 涨到 800ms，QPS 未变，你怎么排查和优化？</div>
+  <div class="lv l1"><span class="lb">不及格</span>直接猜原因："肯定是 DB 慢了/加缓存/加机器"。没有基线、没有定位，上来就动手。</div>
+  <div class="lv l2"><span class="lb">及格</span>能说出大致流程：先看监控、再看日志、然后优化 SQL 或加缓存。有意识但顺序模糊，没有工具和口径。</div>
+  <div class="lv l3"><span class="lb">良好</span>流程清晰：① 确认是全量还是部分接口（用 RED 看 rate/errors/duration）；② USE 分析资源；③ 火焰图定位代码；④ 选板斧优化；⑤ A/B 验证。能说出 P99 与平均值的区别。</div>
+  <div class="lv l4"><span class="lb">优秀</span>在良好基础上补三刀：<strong>延迟预算瀑布图先看超支跳</strong>（200→800 可能是某一跳超时重试放大，30 期的 27 倍账）；<strong>辛普森悖论防御</strong>（分接口看分位数）；<strong>回退预案</strong>（灰度开关 + 优化是负债，达标即停）。能举出自己"先定位后动手"的具体案例数字。</div>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>模拟题二</span>一个多线程统计服务，8 核机器上 CPU 打满但吞吐上不去，怎么优化？</div>
+  <div class="lv l1"><span class="lb">不及格</span>"加机器/换更大的机器/上线程池"。不知道 Amdahl，盲目加资源。</div>
+  <div class="lv l2"><span class="lb">及格</span>知道要看锁竞争，能提到"缩小临界区""用并发容器"。但给不出量化预期。</div>
+  <div class="lv l3"><span class="lb">良好</span>用 Amdahl 算账：先测串行比例（火焰图看共享状态访问占比），如果串行 20% 以上，加核收益不到 3.3 倍。三招：缩小临界区（锁内 IO 移出）、分段（CHM 16 段）、无锁化（LongAdder）。能举出锁内 IO 的反例。</div>
+  <div class="lv l4"><span class="lb">优秀</span>在良好基础上补三点：<strong>先确认是 CPU 密集还是锁等待</strong>（on-CPU vs off-CPU 火焰图，wait 高说明是锁不是算力）；<strong>量化收益边界</strong>（持锁 15ms→0.05ms 是 300 倍，100 并发吞吐 67→20000/s）；<strong>小数据量不改并发</strong>（小于 1 万时 fork/join 是负收益）。能把 Amdahl 曲线画出来讲边际递减。</div>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>模拟题三</span>一个商品详情接口，读多写少，DB 压力大，该不该加缓存？怎么加？</div>
+  <div class="lv l1"><span class="lb">不及格</span>"读多写少就该加缓存"。不问命中率、不问一致性、不问数据量。</div>
+  <div class="lv l2"><span class="lb">及格</span>知道要算命中率、要注意缓存一致性（先更新 DB 再删缓存）。能提到穿透/击穿/雪崩三个词。</div>
+  <div class="lv l3"><span class="lb">良好</span>先算账：读写比多少、命中率预期多少（放大公式 1/(1-h)）、数据量多大（14 期 40MB 账）。命中率低于 50% 不加。加的时候：Cache Aside + 延迟双删/失效订阅（17 期）、热点 key 探测、随机 TTL。</div>
+  <div class="lv l4"><span class="lb">优秀</span>在良好基础上补四刀：<strong>瞬时穿透与稳态命中分开算</strong>（99% 命中但失效瞬间是 0%，重建风暴要互斥）；<strong>一致性风险量化</strong>（17 期的 0.9995×0.999=99.85% → 1.35 亿脏读，问业务能不能接受）；<strong>反例意识</strong>（强一致读不进缓存、写多读少不进）；<strong>缓存是负债</strong>（命中率算不过账就优化 DB 索引，20 倍收益更便宜）。能说出"加缓存前先试索引优化"的决策顺序。</div>
+</div>
+
+<h2><span class="n">L16</span>全 39 期知识地图（本期汇总）</h2>
+
+<table>
+<thead><tr><th>板块</th><th>期号</th><th>一句话抓手</th></tr></thead>
+<tbody>
+<tr><td>Java 核心</td><td>01</td><td>HashMap 到 CHM：寻址、树化、扩容</td></tr>
+<tr><td>JVM</td><td>02</td><td>内存模型与三色标记、分代回收</td></tr>
+<tr><td>并发</td><td>03</td><td>锁升级、volatile、AQS、线程池七参数</td></tr>
+<tr><td>Spring</td><td>04</td><td>refresh 十二步、三级缓存、事务失效</td></tr>
+<tr><td>数据库</td><td>05</td><td>B+ 树三层 1170 扇出、MVCC 四字段</td></tr>
+<tr><td>Redis</td><td>06</td><td>单线程快因、三大缓存问题、分布式锁</td></tr>
+<tr><td>MQ</td><td>07</td><td>Segment 与零拷贝、ISR 水位、六种事务</td></tr>
+<tr><td>微服务</td><td>08</td><td>注册发现、限流算法、TraceId 丢失</td></tr>
+<tr><td>排查</td><td>09</td><td>CPU 六真凶、OOM 九落点、Arthas</td></tr>
+<tr><td>场景设计</td><td>10</td><td>秒杀四闸门、订单超时五方案、雪花 ID</td></tr>
+<tr><td>设计模式</td><td>11</td><td>策略替 if-else、单例六写法、观察者</td></tr>
+<tr><td>JVM 调优</td><td>12</td><td>堆参数推导、GC 日志、压测拐点</td></tr>
+<tr><td>类加载</td><td>13</td><td>双亲委派四次打破、虚拟线程 pinning</td></tr>
+<tr><td>集合</td><td>14</td><td>1.5 倍扩容账、泊松 8/6/64、COW</td></tr>
+<tr><td>Spring Boot</td><td>15</td><td>三注解、自动配置 153→60→40</td></tr>
+<tr><td>分库分表</td><td>16</td><td>2053 万行推导、双写迁移、基因法</td></tr>
+<tr><td>缓存一致性</td><td>17</td><td>延迟双删、失败率乘法、热 key</td></tr>
+<tr><td>幂等</td><td>18</td><td>重试放大 R^D、唯一索引三坑、token</td></tr>
+<tr><td>NIO/Netty</td><td>19</td><td>epoll、Pipeline、ByteBuf、粘包</td></tr>
+<tr><td>线程池</td><td>20</td><td>ctl 位运算、execute 四分支、依赖栈</td></tr>
+<tr><td>内存泄漏</td><td>21</td><td>支配树、ThreadLocal 七跳、93 天</td></tr>
+<tr><td>JIT</td><td>22</td><td>分层编译、内联 35/325、逃逸分析</td></tr>
+<tr><td>泛型/代理</td><td>23</td><td>擦除四规则、反射稳态、CGLIB</td></tr>
+<tr><td>MyBatis</td><td>24</td><td>执行链、CacheKey 权重、HikariCP</td></tr>
+<tr><td>ES</td><td>25</td><td>倒排三层、BM25 饱和、深分页</td></tr>
+<tr><td>字节码/Agent</td><td>26</td><td>ASM 访问者、retransform 幂等</td></tr>
+<tr><td>依赖/模块化</td><td>27</td><td>类身份、七种 LinkageError、JPMS</td></tr>
+<tr><td>可观测性</td><td>28</td><td>分位数不可平均、基数爆炸、断链</td></tr>
+<tr><td>一致性协议</td><td>29</td><td>Raft 日志复制、lease、GC 停顿锁失效</td></tr>
+<tr><td>超时重试</td><td>30</td><td>27 倍穿透、排队相变、预算传递</td></tr>
+<tr><td>连接池</td><td>31</td><td>c=λ·S、泄漏断崖、舱壁隔离</td></tr>
+<tr><td>JVM 容器</td><td>32</td><td>MaxRAM 陷阱、exit 137、cgroup</td></tr>
+<tr><td>认证授权</td><td>33</td><td>JWT 吊销、双令牌刷新、算法混淆</td></tr>
+<tr><td>数据一致性</td><td>34</td><td>本地消息表、事务消息、对账</td></tr>
+<tr><td>限流配额</td><td>35</td><td>滑窗 2 倍上界、令牌桶、基数账</td></tr>
+<tr><td>任务调度</td><td>36</td><td>cron 五陷阱、脑裂、分片 rebalance</td></tr>
+<tr><td>TCP/HTTP</td><td>37</td><td>TIME_WAIT 耗尽、BDP、H3 QUIC</td></tr>
+<tr><td>安全攻防</td><td>38</td><td>信任边界三要素、反序列化链、SCA</td></tr>
+<tr><td><strong>性能方法论</strong></td><td><strong>39</strong></td><td><strong>目标→定位→板斧→度量→回退五步闭环</strong></td></tr>
+</tbody>
+</table>
+
+<div class="box purple">
+  <div class="h">本期接缝</div>
+  <p><strong>05 讲数据库怎么想、12 讲 JVM 怎么调、22 讲编译器怎么优化、30 讲容量怎么算</strong>——本期讲的是<strong>人怎么做决策</strong>：什么时候动哪一层、怎么证明有效、什么时候停手。</p>
+  <p>四板斧的出处：算法（05/14/24 期）、并发（03/20 期）、IO（19/31/37 期）、缓存（06/17 期）。本期只给<strong>量化边界和决策顺序</strong>。</p>
+</div>
+
+<div class="next">
+  <strong>下期方向（若继续）</strong>：<strong>云原生成本治理</strong>（资源配额与超卖、降本的量化账）或<strong>架构演进方法论</strong>（拆分/合并的决策边界），可与本期方法论串成"性能 + 架构 + 成本"三条决策线。
+</div>
+
+<div class="foot">
+  Java 面试深挖 · 第 39 期 · 性能优化方法论 ｜ 由浅入深：三个指标 → 预算分解 → SLO → 压测选型 → 瓶颈定位 → 四板斧 → 度量 → 回退 → 反模式 → 案例 → 模拟面试
+</div>
+
+</div>
+</body>
+</html>

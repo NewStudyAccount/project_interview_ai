@@ -1,0 +1,153 @@
+{
+  "A1_fixed_crit": {
+    "demand": 2000,
+    "fixed_admitted": 2000,
+    "exact_admitted": 1000,
+    "nbucket2_admitted": 1000
+  },
+  "A1_burst_window": {
+    "ms": 2,
+    "reqs_fixed": 2000,
+    "inst_rate_per_s": 1000000.0
+  },
+  "A2_note": "INCR+EXPIRE 两步非原子：若 INCR 成功后进程崩溃，key 永不过期 -> 该用户被永久限流",
+  "B1_uniform": {
+    "exact": 2998,
+    "n2": 3000,
+    "n10": 2998,
+    "fixed": 3000,
+    "note": "均匀流量下四种算法放行量一致（对齐检查）"
+  },
+  "B2_worst": {
+    "n2": {
+      "real_window_max": 1999,
+      "limit": 1000,
+      "overshoot_x": 1.999,
+      "total_admitted": 2000
+    },
+    "n4": {
+      "real_window_max": 1999,
+      "limit": 1000,
+      "overshoot_x": 1.999,
+      "total_admitted": 2000
+    },
+    "n10": {
+      "real_window_max": 1999,
+      "limit": 1000,
+      "overshoot_x": 1.999,
+      "total_admitted": 2000
+    },
+    "n20": {
+      "real_window_max": 1999,
+      "limit": 1000,
+      "overshoot_x": 1.999,
+      "total_admitted": 2000
+    }
+  },
+  "B2_exact_ref": {
+    "real_window_max": 1000,
+    "total_admitted": 1001
+  },
+  "B3_typical": {
+    "n2": {
+      "nbucket": 2997,
+      "exact": 2997,
+      "extra_pct": 0.0
+    },
+    "n10": {
+      "nbucket": 2997,
+      "exact": 2997,
+      "extra_pct": 0.0
+    }
+  },
+  "C1_burst": {
+    "demand": 5000,
+    "token_bucket_admitted_now": 2049,
+    "token_bucket_first_sec": 2049,
+    "leaky_out_first_sec": 1001,
+    "leaky_last_out_time": 15.0,
+    "token_last_time": 10.04901
+  },
+  "C1_key": "令牌桶突发容量=burst=2000，漏桶=rate*1s=1000，差 2 倍",
+  "D1_quota_waste": {
+    "demand_total": 4000,
+    "admitted_total": 3000,
+    "waste_pct": 25.0,
+    "per_instance": [
+      {
+        "demand": 2000,
+        "admitted": 1000,
+        "idle_quota": 0
+      },
+      {
+        "demand": 500,
+        "admitted": 500,
+        "idle_quota": 500
+      },
+      {
+        "demand": 500,
+        "admitted": 500,
+        "idle_quota": 500
+      },
+      {
+        "demand": 1000,
+        "admitted": 1000,
+        "idle_quota": 0
+      }
+    ]
+  },
+  "D1_central": {
+    "admitted_total": 4000,
+    "waste_pct": 0.0
+  },
+  "D1_reallocate": {
+    "admitted_total": 4000,
+    "per_instance": [
+      2000,
+      500,
+      500,
+      1000
+    ],
+    "waste_pct": 0.0
+  },
+  "E1_cardinality": {
+    "counters_full": 100000000,
+    "mem_full_GB": 8.2,
+    "mem_by_user_GB": 0.82,
+    "mem_bucketed_MB": 0.86,
+    "bucket_error_x": 1024,
+    "per_key_mem_B": 88
+  },
+  "F1_clock": {
+    "50ms": {
+      "extra_tokens": 500,
+      "over_admit_pct": 5.0
+    },
+    "100ms": {
+      "extra_tokens": 1000,
+      "over_admit_pct": 10.0
+    },
+    "200ms": {
+      "extra_tokens": 2000,
+      "over_admit_pct": 20.0
+    },
+    "1000ms": {
+      "extra_tokens": 10000,
+      "over_admit_pct": 100.0
+    }
+  },
+  "F2_rtt": {
+    "1ms": {
+      "inflight": 10,
+      "over_admit_pct": 0.1
+    },
+    "10ms": {
+      "inflight": 100,
+      "over_admit_pct": 1.0
+    },
+    "50ms": {
+      "inflight": 500,
+      "over_admit_pct": 5.0
+    }
+  }
+}

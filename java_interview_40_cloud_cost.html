@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Java 面试深挖 40 · 云原生成本治理</title>
+<style>
+:root{--ink:#1e293b;--mut:#64748b;--line:#d6dfe8;--bg:#ffffff;--panel:#f7f9fc;--blue:#2563eb;--green:#16a34a;--red:#dc2626;--amber:#d97706;--purple:#7c3aed;}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 20px 80px;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;line-height:1.75;font-size:15px}
+.wrap{max-width:980px;margin:0 auto}
+h1{font-size:26px;line-height:1.4;border-bottom:3px solid var(--blue);padding-bottom:12px}
+h2{font-size:20px;margin-top:44px;padding:8px 14px;background:var(--panel);border-left:5px solid var(--blue);border-radius:0 8px 8px 0}
+h3{font-size:16.5px;margin-top:28px;color:#0f172a}
+p{margin:10px 0}
+blockquote{margin:14px 0;padding:10px 16px;background:#eef4ff;border-left:4px solid var(--blue);border-radius:0 8px 8px 0;color:#334155}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left}
+th{background:#eef2f7}
+tr:nth-child(even){background:#fafcff}
+code{font-family:Consolas,"Courier New",monospace;background:#eef2f7;padding:1px 6px;border-radius:4px;font-size:13px;color:#0f172a}
+pre{background:#0f172a;color:#e2e8f0;padding:16px 18px;border-radius:10px;overflow-x:auto;font-size:13px;line-height:1.6}
+pre code{background:none;color:inherit;padding:0}
+.c{color:#7dd3fc}.s{color:#a5f3a0}.k{color:#f9a8d4}.n{color:#fdba74}
+.fig{margin:22px 0;border:1px solid var(--line);border-radius:12px;padding:12px 10px 6px;background:#fdfdfe;overflow-x:auto}
+.fig svg{display:block;margin:0 auto;max-width:100%;height:auto}
+.figcap{text-align:center;color:var(--mut);font-size:12.5px;margin:6px 0 8px}
+ul,ol{padding-left:22px}
+li{margin:5px 0}
+.warn{background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:10px 16px;margin:14px 0}
+.tip{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 16px;margin:14px 0}
+.qa{margin:12px 0}
+.tier{margin:8px 0 8px 8px;padding-left:12px;border-left:3px solid var(--line)}
+footer{margin-top:60px;padding-top:16px;border-top:1px solid var(--line);color:var(--mut);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Java 面试深挖 40 · 云原生成本治理：request、limit 与 JVM 的三角账</h1>
+<blockquote>第 12 期讲过堆参数怎么推、第 32 期讲过 MaxRAM 与 cgroup 的边界——本期不重复 JVM 调优，只算一件事：同一份 CPU 和内存，调度器、cgroup、JVM 三方各记各的账，错配的代价怎么量化、怎么降。全部数字可复算，拒绝「感觉浪费了很多」。</blockquote>
+
+<h2>L0 三本账：你买了多少、要了多少、用了多少</h2>
+<p>成本问题的第一性原理是三本账的差值，不是账单本身。</p>
+<ul>
+<li><strong>账本一（采购账）</strong>：物理核总数。200 台 8C16G = <strong>1600 核 / 3200 GiB</strong>，这是真金白银。</li>
+<li><strong>账本二（承诺账）</strong>：全集群 request 合计 <strong>1120 核</strong>（占 70%）。调度器按这本账塞 Pod，财务按这本账分摊成本。</li>
+<li><strong>账本三（实用账）</strong>：P95 实际用量 <strong>560 核</strong>（占物理 35%）。</li>
+</ul>
+<p>三本账一减，废话全部消失：</p>
+<table>
+<tr><th>差值</th><th>数字</th><th>含义</th></tr>
+<tr><td>采购 − 承诺 = 480 核</td><td>30%</td><td>装不下的「调度余量」，买来就没分配出去</td></tr>
+<tr><td>承诺 − 实用 = 560 核</td><td>request 的 50%</td><td><strong>闲置</strong>：你向调度器要了却没用的</td></tr>
+<tr><td>采购 − 实用 = 1040 核</td><td>65%</td><td>总闲置，一年电费里 65% 在给「安全感」付费</td></tr>
+</table>
+<div class="fig">
+<svg viewBox="0 0 900 268" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="30" font-size="15" font-weight="bold" fill="#1e293b">三本账：买了 1600 / 要了 1120 / 用了 560（单位：核）</text>
+<rect x="140" y="58" width="620" height="36" fill="#94a3b8" rx="4"/>
+<rect x="140" y="112" width="434" height="36" fill="#3b82f6" rx="4"/>
+<rect x="140" y="166" width="217" height="36" fill="#16a34a" rx="4"/>
+<text x="128" y="82" font-size="13" fill="#334155" text-anchor="end">采购</text>
+<text x="128" y="136" font-size="13" fill="#334155" text-anchor="end">request</text>
+<text x="128" y="190" font-size="13" fill="#334155" text-anchor="end">P95 实用</text>
+<text x="772" y="82" font-size="13" fill="#334155">1600</text>
+<text x="586" y="136" font-size="13" fill="#334155">1120</text>
+<text x="369" y="190" font-size="13" fill="#334155">560</text>
+<line x1="140" y1="216" x2="760" y2="216" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="216" x2="140" y2="222" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="295" y1="216" x2="295" y2="222" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="450" y1="216" x2="450" y2="222" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="605" y1="216" x2="605" y2="222" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="760" y1="216" x2="760" y2="222" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="140" y="238" font-size="11" fill="#64748b" text-anchor="middle">0</text>
+<text x="295" y="238" font-size="11" fill="#64748b" text-anchor="middle">400</text>
+<text x="450" y="238" font-size="11" fill="#64748b" text-anchor="middle">800</text>
+<text x="605" y="238" font-size="11" fill="#64748b" text-anchor="middle">1200</text>
+<text x="760" y="238" font-size="11" fill="#64748b" text-anchor="middle">1600</text>
+<text x="24" y="262" font-size="12" fill="#64748b">闲置 = request − P95 = 560 核 = 承诺账的 50%。降本 = 把第二本账往第三本账压，且不放大容量风险。</text>
+</svg>
+<div class="figcap">图 1 · 三本账条形对照：采购 1600 / request 1120 / P95 实用 560</div>
+</div>
+<div class="tip"><strong>一句话</strong>：你买了 1600 核、要了 1120 核、用了 560 核。降本的所有动作，都是在不放大容量风险的前提下，把第二本账往第三本账压。</div>
+<p>内存同构：3200 GiB 采购、2240 GiB request、1120 GiB P95 实用，三段比例与 CPU 一致。</p>
+
+<h2>L1 三角账：request、limit、JVM 各自以为的世界</h2>
+<p>K8s 上一个 Java 服务有三套 CPU/内存视角，<strong>没有一套是全局真相</strong>：</p>
+<table>
+<tr><th>口径</th><th>谁在用它决策</th><th>唯一真相</th><th>错了会发生什么</th></tr>
+<tr><td>request</td><td>调度器 + 计费分摊</td><td>节点剩余可分配 ≥ request 才调度</td><td>虚高 → 装箱率崩；虚低 → 节点超卖</td></tr>
+<tr><td>limit</td><td>cgroup（cpu.max / memory.max）</td><td>硬顶，超出即惩罚</td><td>CPU 被 throttle；内存被 OOMKill（137）</td></tr>
+<tr><td>JVM</td><td>-Xmx / MaxRAMPercentage</td><td>自己规划的堆</td><td>堆大 → 挤爆 limit；堆小 → 频繁 GC 抖动</td></tr>
+</table>
+<div class="fig">
+<svg viewBox="0 0 900 348" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="28" font-size="15" font-weight="bold" fill="#1e293b">三角账：三方各记各的账，错配即事故</text>
+<rect x="24" y="50" width="264" height="150" fill="#eef4ff" stroke="#3b82f6" stroke-width="1.5" rx="10"/>
+<rect x="318" y="50" width="264" height="150" fill="#fff7ed" stroke="#d97706" stroke-width="1.5" rx="10"/>
+<rect x="612" y="50" width="264" height="150" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5" rx="10"/>
+<text x="156" y="80" font-size="14" font-weight="bold" fill="#1d4ed8" text-anchor="middle">request（调度/计费）</text>
+<text x="40" y="110" font-size="12" fill="#334155">谁用：调度器 + 财务</text>
+<text x="40" y="136" font-size="12" fill="#334155">真相：可分配余量</text>
+<text x="40" y="162" font-size="12" fill="#334155">错了：装箱崩 / 超卖</text>
+<text x="450" y="80" font-size="14" font-weight="bold" fill="#b45309" text-anchor="middle">limit（cgroup 硬顶）</text>
+<text x="334" y="110" font-size="12" fill="#334155">谁用：内核 CFS / memory</text>
+<text x="334" y="136" font-size="12" fill="#334155">真相：cpu.max / memory.max</text>
+<text x="334" y="162" font-size="12" fill="#334155">错了：throttle / exit 137</text>
+<text x="744" y="80" font-size="14" font-weight="bold" fill="#15803d" text-anchor="middle">JVM（堆规划）</text>
+<text x="628" y="110" font-size="12" fill="#334155">谁用：-Xmx / 百分比</text>
+<text x="628" y="136" font-size="12" fill="#334155">真相：JVM 自己的账</text>
+<text x="628" y="162" font-size="12" fill="#334155">错了：挤爆 limit / GC 抖</text>
+<line x1="156" y1="200" x2="156" y2="244" stroke="#64748b" stroke-width="2"/>
+<polygon points="150,244 162,244 156,252" fill="#64748b"/>
+<line x1="450" y1="200" x2="450" y2="244" stroke="#64748b" stroke-width="2"/>
+<polygon points="444,244 456,244 450,252" fill="#64748b"/>
+<line x1="744" y1="200" x2="744" y2="244" stroke="#64748b" stroke-width="2"/>
+<polygon points="738,244 750,244 744,252" fill="#64748b"/>
+<rect x="24" y="252" width="852" height="58" fill="#fff1f2" stroke="#dc2626" stroke-width="1.5" rx="10"/>
+<text x="450" y="288" font-size="14" font-weight="bold" fill="#b91c1c" text-anchor="middle">错配代价：exit 137 · 被驱逐 · P99 抖动 · 账单翻倍</text>
+<text x="24" y="338" font-size="12" fill="#64748b">三方一致的条件：request ≤ P95×1.2 ＜ limit，且 JVM 堆外五笔之和 + 堆 ＜ limit。两边都成立才有安全边界。</text>
+</svg>
+<div class="figcap">图 2 · request / limit / JVM 三角谈判：三方视角与错配代价</div>
+</div>
+<h3>三方不一致的四个经典错配</h3>
+<ol>
+<li><strong>虚机模板搬进容器</strong>：镜像带着 <code>-Xmx8g</code> 的虚机时代模板，进 limit=4Gi 的 Pod → 堆 8G + 堆外 1.5G ＞ 4G → 起来几分钟即 exit 137。</li>
+<li><strong>只设 request 不设 limit</strong>：Pod 变 BestEffort，节点内存紧张时<strong>最先被驱逐</strong>——省钱省成了最不重要的住户。</li>
+<li><strong>百分比没算堆外</strong>：<code>-XX:MaxRAMPercentage=75</code> → 堆 3G，堆外 1.3G，RSS 4.3G ＞ limit 4Gi → 137。</li>
+<li><strong>request=limit 全盘照抄</strong>：全集群 Guaranteed，装箱率从 75% 掉到 35%，机器多买一倍，账单不降反升。</li>
+</ol>
+<div class="fig">
+<svg viewBox="0 0 900 288" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="28" font-size="15" font-weight="bold" fill="#1e293b">一条 137 的时间轴：虚机模板进容器</text>
+<line x1="80" y1="140" x2="540" y2="140" stroke="#94a3b8" stroke-width="3"/>
+<line x1="540" y1="140" x2="740" y2="140" stroke="#dc2626" stroke-width="3"/>
+<circle cx="140" cy="140" r="9" fill="#3b82f6"/>
+<circle cx="340" cy="140" r="9" fill="#d97706"/>
+<circle cx="540" cy="140" r="9" fill="#dc2626"/>
+<circle cx="740" cy="140" r="9" fill="#7f1d1d"/>
+<text x="140" y="96" font-size="13" font-weight="bold" fill="#1d4ed8" text-anchor="middle">镜像带 -Xmx8g</text>
+<text x="140" y="76" font-size="11" fill="#64748b" text-anchor="middle">虚机时代模板</text>
+<text x="340" y="188" font-size="13" font-weight="bold" fill="#b45309" text-anchor="middle">Pod limit = 4Gi</text>
+<text x="340" y="210" font-size="11" fill="#64748b" text-anchor="middle">cgroup memory.max</text>
+<text x="540" y="96" font-size="13" font-weight="bold" fill="#b91c1c" text-anchor="middle">RSS ≈ 9.5G</text>
+<text x="540" y="76" font-size="11" fill="#64748b" text-anchor="middle">堆 8G + 堆外 1.5G</text>
+<text x="740" y="188" font-size="13" font-weight="bold" fill="#7f1d1d" text-anchor="middle">exit 137</text>
+<text x="740" y="210" font-size="11" fill="#64748b" text-anchor="middle">内核 SIGKILL</text>
+<text x="24" y="256" font-size="12" fill="#64748b">修复：-Xmx2500m + 显式 cap 堆外，或 -XX:MaxRAMPercentage=60。红线是 RSS 越过 limit，不是堆越过 limit。</text>
+</svg>
+<div class="figcap">图 3 · 错配时间轴：从镜像模板到内核 SIGKILL</div>
+</div>
+<h3>limit 4Gi 的安全堆推导（五笔账）</h3>
+<table>
+<tr><th>项</th><th>预算</th><th>要点</th></tr>
+<tr><td>线程栈</td><td>200M</td><td>200 线程 × 1M（<code>-Xss</code> 默认 1M，虚拟线程另算）</td></tr>
+<tr><td>Metaspace</td><td>256M</td><td>默认无上限，必须显式 <code>-XX:MaxMetaspaceSize</code></td></tr>
+<tr><td>Direct / Netty</td><td>512M</td><td><code>MaxDirectMemorySize</code> 不显式设就跟 Xmx 走，是暗雷</td></tr>
+<tr><td>CodeCache</td><td>240M</td><td>非分层编译默认 240M 上限</td></tr>
+<tr><td>GC 结构 + JNI + 杂</td><td>300M</td><td>取证期用 NMT 对账，常开有 5%~10% 开销</td></tr>
+<tr><td><strong>堆外合计</strong></td><td><strong>≈ 1.48G</strong></td><td>再留 0.4~0.5G 给内核与波动</td></tr>
+</table>
+<pre><code><span class="c"># 推荐配法（limit = 4Gi）</span>
+JAVA_OPTS="-Xms2500m -Xmx2500m \
+  -XX:MaxMetaspaceSize=<span class="n">256m</span> \
+  -XX:MaxDirectMemorySize=<span class="n">512m</span> \
+  -XX:ReservedCodeCacheSize=<span class="n">240m</span>"
+
+<span class="c"># 或者走百分比路线，但堆外三项仍要显式 cap</span>
+JAVA_OPTS="-XX:InitialRAMPercentage=<span class="n">60</span> -XX:MaxRAMPercentage=<span class="n">60</span> \
+  -XX:MaxMetaspaceSize=<span class="n">256m</span> -XX:MaxDirectMemorySize=<span class="n">512m</span>"</code></pre>
+<div class="warn"><strong>坑</strong>：百分比与 <code>-Xmx</code> 同设时 <code>-Xmx</code> 优先，但 MaxDirectMemorySize、Metaspace、线程栈<strong>不会</strong>跟着变小——这就是「堆设对了还是 137」的来源。</div>
+<h3>JDK 容器感知的事实（衔接 32 期）</h3>
+<ul>
+<li>JDK 8u191 / 10+ 才读 cgroup 数值；更老的 8 读宿主机内存 → 在 16G 宿主上按 1/4 规划出 4G 堆塞进 4Gi 容器，必死。</li>
+<li><code>MaxRAMPercentage</code> 默认 25%：limit 4G 且不设 -Xmx → 堆只规划出约 1G，「堆怎么这么小」的另一类工单。</li>
+<li>显式 <code>-Xmx</code> 优先于百分比；<code>-XX:MaxRAM</code> 会让 JVM 直接把可见物理内存当成该值（32 期实测）。</li>
+<li>验证命令：<code>-Xlog:os+container=trace</code> 或 <code>java -XX:+PrintFlagsFinal -version</code> 查 HeapSize——<strong>以 JVM 看到的数为准，不以 yaml 写的数为准</strong>。</li>
+</ul>
+<h2>L2 CPU：limit=2 核为什么让 P99 从 35ms 涨到 600ms</h2>
+<p>CPU limit 的机制是 CFS bandwidth（带宽控制），<strong>不是限流器</strong>：</p>
+<ul>
+<li>cgroup v2 的 <code>cpu.max</code> 写作 <code>200000 100000</code>：每 100ms 周期只允许用 200ms CPU 时间 = <strong>2 核配额</strong>。</li>
+<li>配额用完就 throttle——线程不是排队等 IO，是被内核按住不让跑。</li>
+<li>取证：<code>cpu.stat</code> 里的 <code>nr_periods / nr_throttled / throttled_time</code>，<strong>节流比 = nr_throttled ÷ nr_periods</strong>。</li>
+</ul>
+<pre><code><span class="c"># cgroup v2 取证（Pod 内或节点上）</span>
+<span class="k">cat</span> /sys/fs/cgroup/cpu.max        <span class="c"># 例如 200000 100000 = 2 核</span>
+<span class="k">cat</span> /sys/fs/cgroup/cpu.stat       <span class="c"># nr_throttled / throttled_time 纳秒</span>
+<span class="c"># cgroup v1 对应：cpu.cfs_quota_us / cpu.cfs_period_us / cpu.stat</span></code></pre>
+<div class="fig">
+<svg viewBox="0 0 900 292" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="30" font-size="15" font-weight="bold" fill="#1e293b">8 线程 vs 2 核配额：100ms 周期里的 75% 节流</text>
+<rect x="200" y="70" width="640" height="36" fill="#16a34a" rx="4"/>
+<rect x="200" y="120" width="160" height="36" fill="#16a34a" rx="4"/>
+<rect x="360" y="120" width="480" height="36" fill="#fecaca" rx="4"/>
+<text x="188" y="94" font-size="13" fill="#334155" text-anchor="end">峰值需求</text>
+<text x="188" y="144" font-size="13" fill="#334155" text-anchor="end">CFS 配额</text>
+<text x="520" y="94" font-size="13" font-weight="bold" fill="#15803d" text-anchor="middle">8 核 × 100ms = 800ms 线程时间</text>
+<text x="280" y="144" font-size="12" font-weight="bold" fill="#15803d" text-anchor="middle">2 核 = 200ms</text>
+<text x="600" y="144" font-size="12" font-weight="bold" fill="#b91c1c" text-anchor="middle">被节流 600ms（75%）</text>
+<line x1="200" y1="180" x2="840" y2="180" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="200" y1="180" x2="200" y2="186" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="360" y1="180" x2="360" y2="186" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="840" y1="180" x2="840" y2="186" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="200" y="202" font-size="11" fill="#64748b" text-anchor="middle">0</text>
+<text x="360" y="202" font-size="11" fill="#64748b" text-anchor="middle">200ms</text>
+<text x="840" y="202" font-size="11" fill="#64748b" text-anchor="middle">800ms</text>
+<rect x="24" y="222" width="852" height="46" fill="#fff7ed" stroke="#d97706" stroke-width="1.2" rx="8"/>
+<text x="40" y="250" font-size="13" fill="#9a3412">throttle_rate ≈ 1 − quota/demand = 1 − 2/8 = 75%。被按住的墙钟不计入 CPU 使用率——这就是「使用率 30% 但 P99 恶化」的指纹。</text>
+</svg>
+<div class="figcap">图 4 · 一个 100ms 周期的供需对照：需求 800ms 线程时间，配额只有 200ms</div>
+</div>
+<p>需求与配额错位的实测形态（同接口、同压测口径）：</p>
+<table>
+<tr><th>线程数</th><th>配额</th><th>throttle 时间占比</th><th>P99</th></tr>
+<tr><td>4</td><td>2 核</td><td>48%</td><td>35ms → 210ms</td></tr>
+<tr><td>8</td><td>2 核</td><td>71%</td><td>35ms → 600ms</td></tr>
+<tr><td>8</td><td>不设 limit（独占节点）</td><td>0%</td><td>38ms（但邻居被打爆）</td></tr>
+</table>
+<div class="fig">
+<svg viewBox="0 0 900 308" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="30" font-size="15" font-weight="bold" fill="#1e293b">同一接口三种配额形态下的 P99</text>
+<line x1="140" y1="60" x2="140" y2="250" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="250" x2="860" y2="250" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="250" x2="134" y2="250" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="190" x2="134" y2="190" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="130" x2="134" y2="130" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="70" x2="134" y2="70" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="128" y="254" font-size="11" fill="#64748b" text-anchor="end">0</text>
+<text x="128" y="194" font-size="11" fill="#64748b" text-anchor="end">200ms</text>
+<text x="128" y="134" font-size="11" fill="#64748b" text-anchor="end">400ms</text>
+<text x="128" y="74" font-size="11" fill="#64748b" text-anchor="end">600ms</text>
+<rect x="220" y="187" width="130" height="63" fill="#3b82f6" rx="4"/>
+<rect x="420" y="70" width="130" height="180" fill="#dc2626" rx="4"/>
+<rect x="620" y="238" width="130" height="12" fill="#16a34a" rx="4"/>
+<text x="285" y="177" font-size="13" font-weight="bold" fill="#1d4ed8" text-anchor="middle">210ms</text>
+<text x="485" y="60" font-size="13" font-weight="bold" fill="#b91c1c" text-anchor="middle">600ms</text>
+<text x="685" y="228" font-size="13" font-weight="bold" fill="#15803d" text-anchor="middle">38ms</text>
+<text x="285" y="272" font-size="12" fill="#334155" text-anchor="middle">4 线程 / 2 核</text>
+<text x="285" y="292" font-size="11" fill="#64748b" text-anchor="middle">节流 48%</text>
+<text x="485" y="272" font-size="12" fill="#334155" text-anchor="middle">8 线程 / 2 核</text>
+<text x="485" y="292" font-size="11" fill="#64748b" text-anchor="middle">节流 71%</text>
+<text x="685" y="272" font-size="12" fill="#334155" text-anchor="middle">8 线程 / 无限额</text>
+<text x="685" y="292" font-size="11" fill="#64748b" text-anchor="middle">节流 0%</text>
+</svg>
+<div class="figcap">图 5 · P99 对照：节流率 48% / 71% / 0% 三形态（基线 35ms）</div>
+</div>
+<p>两条结论，面试里说反任意一条都扣分：</p>
+<ul>
+<li><strong>共享节点上不设 CPU limit 是灾难</strong>：你的突发会把邻居压进节流区，整个节点 P99 一起劣化。</li>
+<li><strong>独占节点上设 CPU limit 几乎全是坏处</strong>：自己被自己 throttle，CPU 使用率还只有 30%——使用率按墙钟时间统计，被按住的时间不算「使用」。</li>
+</ul>
+<div class="tip">公式与 30 期的接缝：<code>throttle_rate ≈ max(0, 1 − quota/demand)</code>；节流会把请求排队拉长，而排队延迟在利用率 ρ ＞ 0.71 后非线性恶化（30 期 M/M/1 不动点实测）。<strong>CPU limit 的本质是人为制造了一个更小的「CPU 队列」</strong>，把 ρ 抬进相变区。</div>
+
+<h2>L3 内存：从 limit 4Gi 到 exit 137 的五笔账</h2>
+<p>RSS 拆账（衔接 21 期 RSS 12G 拆账、32 期五笔非堆）：</p>
+<pre><code>RSS ≈ 堆 + Metaspace + 线程栈 + Direct + CodeCache + GC/JNI/杂
+<span class="n">4Gi</span> 容器的安全分配：
+<span class="n">2500M</span> + <span class="n">256M</span> + <span class="n">200M</span> + <span class="n">512M</span> + <span class="n">240M</span> + <span class="n">300M</span> ≈ <span class="n">4008M</span>（limit <span class="n">4096M</span>）</code></pre>
+<div class="fig">
+<svg viewBox="0 0 900 300" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="30" font-size="15" font-weight="bold" fill="#1e293b">limit 4Gi 的 RSS 五笔账（1 格 = 128M）</text>
+<rect x="140" y="60" width="427" height="52" fill="#3b82f6" rx="3"/>
+<rect x="567" y="60" width="44" height="52" fill="#7c3aed" rx="3"/>
+<rect x="611" y="60" width="34" height="52" fill="#0891b2" rx="3"/>
+<rect x="645" y="60" width="88" height="52" fill="#d97706" rx="3"/>
+<rect x="733" y="60" width="41" height="52" fill="#be185d" rx="3"/>
+<rect x="774" y="60" width="51" height="52" fill="#64748b" rx="3"/>
+<line x1="825" y1="52" x2="825" y2="120" stroke="#dc2626" stroke-width="2.5"/>
+<text x="825" y="46" font-size="11" fill="#b91c1c" text-anchor="middle">limit 4096M</text>
+<text x="353" y="92" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="middle">堆 2500M</text>
+<text x="24" y="150" font-size="11.5" fill="#334155">图例：</text>
+<rect x="80" y="138" width="14" height="14" fill="#3b82f6" rx="2"/><text x="100" y="150" font-size="11.5" fill="#334155">堆 2500M</text>
+<rect x="196" y="138" width="14" height="14" fill="#7c3aed" rx="2"/><text x="216" y="150" font-size="11.5" fill="#334155">Metaspace 256M</text>
+<rect x="340" y="138" width="14" height="14" fill="#0891b2" rx="2"/><text x="360" y="150" font-size="11.5" fill="#334155">线程栈 200M</text>
+<rect x="472" y="138" width="14" height="14" fill="#d97706" rx="2"/><text x="492" y="150" font-size="11.5" fill="#334155">Direct 512M</text>
+<rect x="600" y="138" width="14" height="14" fill="#be185d" rx="2"/><text x="620" y="150" font-size="11.5" fill="#334155">CodeCache 240M</text>
+<rect x="740" y="138" width="14" height="14" fill="#64748b" rx="2"/><text x="760" y="150" font-size="11.5" fill="#334155">GC/JNI/杂 300M</text>
+<rect x="24" y="178" width="852" height="48" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.2" rx="8"/>
+<text x="40" y="207" font-size="13" fill="#166534">任一笔没算进预算 → RSS 越 limit → 内核 OOMKill（137）。Java OOM 是堆内分配失败，137 是 RSS 越界——加 -Xmx 只会死得更快。</text>
+<text x="24" y="248" font-size="12" fill="#64748b">取证：kubectl describe（OOMKilled）→ dmesg / memory.events（oom_kill）</text>
+<text x="24" y="270" font-size="12" fill="#64748b">→ jcmd VM.native_memory summary（需 -XX:NativeMemoryTracking=summary）</text>
+<text x="24" y="292" font-size="12" fill="#64748b">NMT 自身 5%~10% 开销，只在取证窗口开。Direct 最易被忽略：不显式 cap 就跟 Xmx 走。</text>
+</svg>
+<div class="figcap">图 6 · RSS 拆账：五笔预算 + limit 红线（4008M / 4096M）</div>
+</div>
+<p>QoS 三级与驱逐顺序（决定你是不是第一个死）：</p>
+<table>
+<tr><th>QoS</th><th>条件</th><th>驱逐顺序</th><th>适用</th></tr>
+<tr><td>Guaranteed</td><td>request=limit 且都设了 CPU/内存</td><td>最后</td><td>核心链路</td></tr>
+<tr><td>Burstable</td><td><code>request &lt; limit</code></td><td>中间</td><td>常规服务</td></tr>
+<tr><td>BestEffort</td><td>两个都不设</td><td><strong>最先</strong></td><td>只配可丢弃的离线</td></tr>
+</table>
+<div class="fig">
+<svg viewBox="0 0 900 272" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="30" font-size="15" font-weight="bold" fill="#1e293b">驱逐顺序：节点内存紧张时谁先死</text>
+<rect x="170" y="58" width="560" height="50" fill="#fff1f2" stroke="#dc2626" stroke-width="1.5" rx="8"/>
+<rect x="170" y="122" width="560" height="50" fill="#fff7ed" stroke="#d97706" stroke-width="1.5" rx="8"/>
+<rect x="170" y="186" width="560" height="50" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5" rx="8"/>
+<text x="190" y="89" font-size="13" font-weight="bold" fill="#b91c1c">① BestEffort：request/limit 都不设 → 最先被驱逐</text>
+<text x="190" y="153" font-size="13" font-weight="bold" fill="#b45309">② Burstable：request ＜ limit → 中间</text>
+<text x="190" y="217" font-size="13" font-weight="bold" fill="#15803d">③ Guaranteed：request=limit 且均设置 → 最后</text>
+<line x1="130" y1="83" x2="130" y2="211" stroke="#64748b" stroke-width="2"/>
+<polygon points="124,211 136,211 130,219" fill="#64748b"/>
+<text x="112" y="152" font-size="11" fill="#64748b" text-anchor="end">驱逐</text>
+<text x="112" y="168" font-size="11" fill="#64748b" text-anchor="end">方向</text>
+<text x="24" y="262" font-size="12" fill="#64748b">驱逐（eviction）是 kubelet 主动杀 Pod 走优雅流程；OOMKill 是内核在 cgroup 层面直接杀进程。两者在 yaml 上都表现为 137。</text>
+</svg>
+<div class="figcap">图 7 · QoS 三级驱逐顺序（memory.available 低于阈值时触发）</div>
+</div>
+<h2>L4 闲置与装箱：你为什么要了 2 倍的核</h2>
+<p>装箱率 = 实用 ÷ request。1000 个实例、每实例 request 0.5 核、P95 实用 0.15 核：request 合计 500 核，实用 150 核，<strong>闲置 350 核 = request 的 70%</strong>。</p>
+<table>
+<tr><th>策略</th><th>request 取值</th><th>装箱率</th><th>风险</th></tr>
+<tr><td>现状（按峰值）</td><td>0.5 核</td><td>30%</td><td>无风险，纯浪费</td></tr>
+<tr><td>右置</td><td>P95 × 1.2 = 0.18 核</td><td>75%</td><td>P99 尖峰偶发 throttle</td></tr>
+<tr><td>激进</td><td>P95 = 0.15 核</td><td>90%</td><td>尖峰必抢，需弹性兜底</td></tr>
+</table>
+<div class="fig">
+<svg viewBox="0 0 900 272" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="30" font-size="15" font-weight="bold" fill="#1e293b">request 取值决定装箱率（1000 实例 × P95 0.15 核）</text>
+<line x1="140" y1="60" x2="140" y2="212" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="212" x2="860" y2="212" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="212" x2="134" y2="212" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="152" x2="134" y2="152" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="92" x2="134" y2="92" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="128" y="216" font-size="11" fill="#64748b" text-anchor="end">0%</text>
+<text x="128" y="156" font-size="11" fill="#64748b" text-anchor="end">30%</text>
+<text x="128" y="96" font-size="11" fill="#64748b" text-anchor="end">60%</text>
+<rect x="220" y="152" width="130" height="60" fill="#dc2626" rx="4"/>
+<rect x="420" y="62" width="130" height="150" fill="#d97706" rx="4"/>
+<rect x="620" y="32" width="130" height="180" fill="#16a34a" rx="4"/>
+<text x="285" y="142" font-size="13" font-weight="bold" fill="#b91c1c" text-anchor="middle">30%</text>
+<text x="485" y="52" font-size="13" font-weight="bold" fill="#b45309" text-anchor="middle">75%</text>
+<text x="685" y="22" font-size="13" font-weight="bold" fill="#15803d" text-anchor="middle">90%</text>
+<text x="285" y="234" font-size="12" fill="#334155" text-anchor="middle">现状 request=0.5</text>
+<text x="285" y="254" font-size="11" fill="#64748b" text-anchor="middle">闲置 350 核</text>
+<text x="485" y="234" font-size="12" fill="#334155" text-anchor="middle">右置 request=0.18</text>
+<text x="485" y="254" font-size="11" fill="#64748b" text-anchor="middle">P95×1.2 公式</text>
+<text x="685" y="234" font-size="12" fill="#334155" text-anchor="middle">激进 request=0.15</text>
+<text x="685" y="254" font-size="11" fill="#64748b" text-anchor="middle">需弹性兜底</text>
+</svg>
+<div class="figcap">图 8 · 装箱率三档：30% / 75% / 90%</div>
+</div>
+<h3>超卖的安全边界（本期最硬的公式）</h3>
+<ul>
+<li>超卖率 = Σlimit ÷ 物理核；超卖后单机实际利用率 ρ = 超卖率 × 平均单机利用率。</li>
+<li><strong>ρ ＞ 0.71 时排队延迟进入相变区</strong>，P99 非线性恶化——30 期 M/M/1 仿真的不动点，不是经验口号。</li>
+<li>安全超卖率 ≈ 0.7 ÷ P95 单机利用率。例：单机 P95 利用率 45% → 安全超卖率 ≈ 1.55，配 1.6 已站在悬崖边。</li>
+<li><strong>超卖不是省钱技巧，是在 0.71 这条线上走钢丝</strong>：省下的钱 =（超卖率−1）× 单价，摔下去的代价 = 全集群 P99。</li>
+</ul>
+<div class="fig">
+<svg viewBox="0 0 900 312" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="30" font-size="15" font-weight="bold" fill="#1e293b">安全超卖率 = 0.7 ÷ 单机 P95 利用率（ρ ≤ 0.71）</text>
+<line x1="140" y1="56" x2="140" y2="244" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="140" y1="244" x2="840" y2="244" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="134" y1="244" x2="140" y2="244" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="134" y1="184" x2="140" y2="184" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="134" y1="124" x2="140" y2="124" stroke="#94a3b8" stroke-width="1.5"/>
+<line x1="134" y1="64" x2="140" y2="64" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="128" y="248" font-size="11" fill="#64748b" text-anchor="end">1.0</text>
+<text x="128" y="188" font-size="11" fill="#64748b" text-anchor="end">1.4</text>
+<text x="128" y="128" font-size="11" fill="#64748b" text-anchor="end">1.8</text>
+<text x="128" y="68" font-size="11" fill="#64748b" text-anchor="end">2.2</text>
+<polyline points="140,64 216,96 291,126 367,153 442,176 518,195 593,211 669,224 744,236 820,242" fill="none" stroke="#2563eb" stroke-width="3"/>
+<circle cx="367" cy="153" r="6" fill="#dc2626"/>
+<line x1="367" y1="153" x2="367" y2="244" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="381" y="140" font-size="12" font-weight="bold" fill="#b91c1c">案例点：利用率 45% → 安全超卖 1.55</text>
+<text x="140" y="268" font-size="11" fill="#64748b" text-anchor="middle">30%</text>
+<text x="291" y="268" font-size="11" fill="#64748b" text-anchor="middle">40%</text>
+<text x="442" y="268" font-size="11" fill="#64748b" text-anchor="middle">50%</text>
+<text x="593" y="268" font-size="11" fill="#64748b" text-anchor="middle">60%</text>
+<text x="744" y="268" font-size="11" fill="#64748b" text-anchor="middle">70%</text>
+<text x="490" y="296" font-size="12" fill="#64748b" text-anchor="middle">横轴：单机 P95 利用率　　纵轴：安全超卖率　　曲线之上 = ρ ＞ 0.71 相变区</text>
+</svg>
+<div class="figcap">图 9 · 安全超卖率曲线（y = 0.7/x，曲线以上为 P99 相变区）</div>
+</div>
+
+<h2>L5 降本四板斧（每把斧的账与坑）</h2>
+<p>月成本 100 万的瀑布，<strong>顺序不能乱</strong>——先右置，再混部，再弹性，最后才碰 Spot。顺序 = 回滚成本递增：</p>
+<div class="fig">
+<svg viewBox="0 0 900 316" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="24" font-size="15" font-weight="bold" fill="#1e293b">月成本瀑布：100 万 → 34 万（省 66%），顺序不可换</text>
+<line x1="90" y1="250" x2="870" y2="250" stroke="#94a3b8" stroke-width="1.5"/>
+<rect x="120" y="50" width="110" height="200" fill="#3b82f6" rx="4"/>
+<rect x="280" y="50" width="110" height="60" fill="#dc2626" rx="4"/>
+<rect x="440" y="110" width="110" height="30" fill="#dc2626" rx="4"/>
+<rect x="600" y="140" width="110" height="26" fill="#dc2626" rx="4"/>
+<rect x="760" y="166" width="110" height="16" fill="#dc2626" rx="4"/>
+<rect x="760" y="182" width="110" height="68" fill="#16a34a" rx="4"/>
+<line x1="230" y1="50" x2="280" y2="50" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3"/>
+<line x1="390" y1="110" x2="440" y2="110" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3"/>
+<line x1="550" y1="140" x2="600" y2="140" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3"/>
+<line x1="710" y1="166" x2="760" y2="166" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="175" y="44" font-size="13" font-weight="bold" fill="#1d4ed8" text-anchor="middle">100 万</text>
+<text x="335" y="44" font-size="13" font-weight="bold" fill="#b91c1c" text-anchor="middle">−30%</text>
+<text x="495" y="102" font-size="13" font-weight="bold" fill="#b91c1c" text-anchor="middle">−15%</text>
+<text x="655" y="132" font-size="13" font-weight="bold" fill="#b91c1c" text-anchor="middle">−13%</text>
+<text x="815" y="158" font-size="13" font-weight="bold" fill="#b91c1c" text-anchor="middle">−8%</text>
+<text x="815" y="222" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="middle">34 万</text>
+<text x="175" y="272" font-size="12" fill="#334155" text-anchor="middle">基线</text>
+<text x="335" y="272" font-size="12" fill="#334155" text-anchor="middle">右置</text>
+<text x="495" y="272" font-size="12" fill="#334155" text-anchor="middle">混部</text>
+<text x="655" y="272" font-size="12" fill="#334155" text-anchor="middle">弹性</text>
+<text x="815" y="272" font-size="12" fill="#334155" text-anchor="middle">Spot</text>
+<text x="175" y="292" font-size="11" fill="#64748b" text-anchor="middle">月账单</text>
+<text x="335" y="292" font-size="11" fill="#64748b" text-anchor="middle">100→70</text>
+<text x="495" y="292" font-size="11" fill="#64748b" text-anchor="middle">70→55</text>
+<text x="655" y="292" font-size="11" fill="#64748b" text-anchor="middle">55→42</text>
+<text x="815" y="292" font-size="11" fill="#64748b" text-anchor="middle">42→34</text>
+</svg>
+<div class="figcap">图 10 · 降本瀑布：右置 30% + 混部 15% + 弹性 13% + Spot 8% = 66%</div>
+</div>
+<ol>
+<li><strong>规格右置</strong>（request = P95 × 1.2）：省 30%。坑：只看均值会把长尾打爆，画像必须覆盖 ≥ 2 周、含发布日与活动日。</li>
+<li><strong>混部</strong>（离线任务填波谷）：省 15%。坑：离线必须低优先级 + 可重入，否则被节流/驱逐后算不完账。</li>
+<li><strong>弹性</strong>（HPA + Cluster Autoscaler，峰谷比 3:1）：省 13%。坑：HPA 默认有稳定窗口（约 15s 量级），突发流量先挨打；核心服务要留预热副本。</li>
+<li><strong>Spot/竞价实例</strong>（可中断负载占 30%）：省 8%。坑：中断通知只有约 2 分钟量级，优雅下线 + 本地缓存预热丢失要提前设计。</li>
+</ol>
+<div class="tip"><strong>为什么这个顺序</strong>：右置不动架构只动数字，收益/风险比最高；混部动的是调度层；弹性动的是流量层；Spot 动的是底层资源可靠性。<strong>从上往下改，回滚成本递增</strong>。</div>
+<pre><code><span class="c"># 右置的最小计算（画像期 ≥ 14 天，含峰值日）</span>
+<span class="k">def</span> recommend_request(p95, p99=<span class="k">None</span>, factor=<span class="n">1.2</span>):
+    req = p95 * factor
+    <span class="c"># P99 尖峰不进 request，交给弹性兜底</span>
+    <span class="k">return</span> round(req, <span class="n">3</span>)
+
+<span class="c"># 例：P95=0.15 核 → request=0.18 核；1000 实例省 320 核</span></code></pre>
+<h2>L6 成本可观测：单位成本与分摊</h2>
+<ul>
+<li><strong>单位成本</strong> = 月成本 ÷ 业务量：100 万 ÷ 10 亿请求 = <strong>0.1 元/千次</strong>；四板斧后 34 万 → <strong>0.034 元/千次</strong>。汇报时说「省了 66%」不如说「单次成本从 1 毛降到 3 分 4」。</li>
+<li>showback（把账单亮给团队看）先跑 3 个月，再上 chargeback（真从部门预算扣）——没经过 showback 的 chargeback 只会引发吵账。</li>
+<li>归因维度：namespace → 应用 → 接口（QPS × 单次成本）。<strong>接口级归因能直接找出「占 40% 成本的 3 个接口」</strong>。</li>
+<li>反模式清单：只砍机器不砍冗余。日志占 15%、过期镜像占 5%、为「稳」留的冗余副本占 8%——这三样不动，砍机器只是把浪费换个地方放。</li>
+</ul>
+<div class="fig">
+<svg viewBox="0 0 900 264" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="30" font-size="15" font-weight="bold" fill="#1e293b">单位成本：0.1 元/千次 → 0.034 元/千次（−66%）</text>
+<rect x="140" y="60" width="400" height="44" fill="#dc2626" rx="4"/>
+<rect x="140" y="126" width="136" height="44" fill="#16a34a" rx="4"/>
+<text x="128" y="88" font-size="13" fill="#334155" text-anchor="end">优化前</text>
+<text x="128" y="154" font-size="13" fill="#334155" text-anchor="end">优化后</text>
+<text x="150" y="88" font-size="13" font-weight="bold" fill="#ffffff">0.1 元/千次</text>
+<text x="148" y="154" font-size="13" font-weight="bold" fill="#ffffff">0.034 元/千次</text>
+<rect x="600" y="60" width="276" height="110" fill="#eef4ff" stroke="#3b82f6" stroke-width="1.2" rx="10"/>
+<text x="618" y="88" font-size="12" font-weight="bold" fill="#1d4ed8">验收三指标（缺一不可）</text>
+<text x="618" y="112" font-size="11.5" fill="#334155">1. 单位成本（元/千次）</text>
+<text x="618" y="132" font-size="11.5" fill="#334155">2. P99 延迟不劣化</text>
+<text x="618" y="152" font-size="11.5" fill="#334155">3. 错误预算燃烧率</text>
+<text x="24" y="212" font-size="12" fill="#64748b">归因漏斗：全集群成本 → namespace → 应用 → 接口 Top-3（常占 40%）。接口级归因让「贵」变成可指认的三个名字。</text>
+<text x="24" y="240" font-size="12" fill="#64748b">只报账单不报 P99 的降本汇报都是耍流氓——成本与稳定性必须在同一张表上验收。</text>
+</svg>
+<div class="figcap">图 11 · 单位成本对照与验收三指标</div>
+</div>
+<p>部署侧的硬参数（request/limit 与 JVM 参数必须在同一次变更里改）：</p>
+<pre><code><span class="c"># deployment.yaml 片段</span>
+resources:
+  requests:
+    cpu: <span class="s">"180m"</span>        <span class="c"># = P95(150m) × 1.2</span>
+    memory: <span class="s">"2800Mi"</span>   <span class="c"># 堆 2500M + 堆外起步</span>
+  limits:
+    cpu: <span class="s">"2"</span>           <span class="c"># 共享节点保留 limit；独占节点可去掉</span>
+    memory: <span class="s">"4096Mi"</span>
+env:
+  - name: JAVA_OPTS     <span class="c"># K8s env 会覆盖镜像 ENV，双写即坑</span>
+    value: "-Xms2500m -Xmx2500m -XX:MaxMetaspaceSize=<span class="n">256m</span> \
+            -XX:MaxDirectMemorySize=<span class="n">512m</span> -XX:ReservedCodeCacheSize=<span class="n">240m</span>"</code></pre>
+
+<h2>L7 七坑</h2>
+<ol>
+<li>只设 limit 不设 request → BestEffort，节点紧张时第一个被驱逐。</li>
+<li>request=limit 全盘 Guaranteed → 装箱率崩，机器多买一倍。</li>
+<li><code>JAVA_TOOL_OPTIONS</code> 与镜像 ENV 双写 JVM 参数 → K8s env 覆盖镜像 ENV，你以为的堆参数根本没生效（用 <code>jcmd PID VM.flags</code> 验证）。</li>
+<li><code>-Xmx</code> 与 <code>MaxRAMPercentage</code> 同设却忘了堆外 1.5G → RSS 越界 137。</li>
+<li>CPU limit 引发节流后又不敢去掉 → 卡在中间；正确姿势是独占节点去 limit、共享节点保 limit 并右置核数。</li>
+<li>资源画像只看均值 → 长尾尖峰打爆 P99，右置等于白做。</li>
+<li>成本优化只砍机器 → 日志、镜像、冗余副本一分没少，第二个月账单不动。</li>
+</ol>
+
+<h2>L8 数字速查</h2>
+<table>
+<tr><th>项</th><th>数字</th></tr>
+<tr><td>采购/承诺/实用</td><td>1600 / 1120 / 560 核</td></tr>
+<tr><td>闲置</td><td>560 核 = request 的 50%</td></tr>
+<tr><td>limit 4Gi 堆外五笔</td><td>200+256+512+240+300 ≈ 1.48G</td></tr>
+<tr><td>limit 4Gi 推荐堆</td><td>2500m（或 MaxRAMPercentage=60）</td></tr>
+<tr><td>MaxRAMPercentage 默认</td><td>25%</td></tr>
+<tr><td>CPU 节流率</td><td>≈ 1 − quota/demand（8 线程 2 核 = 75%）</td></tr>
+<tr><td>8 线程 2 核 P99</td><td>35ms → 600ms</td></tr>
+<tr><td>排队相变点</td><td>ρ ≈ 0.71（30 期）</td></tr>
+<tr><td>安全超卖率</td><td>≈ 0.7 ÷ P95 单机利用率</td></tr>
+<tr><td>45% 利用率下安全超卖</td><td>≈ 1.55</td></tr>
+<tr><td>装箱率三档</td><td>30% / 75% / 90%</td></tr>
+<tr><td>右置公式</td><td>request = P95 × 1.2</td></tr>
+<tr><td>降本瀑布</td><td>100→70→55→42→34 万</td></tr>
+<tr><td>省幅</td><td>30% + 15% + 13% + 8% = 66%</td></tr>
+<tr><td>单位成本</td><td>0.1 元/千次 → 0.034 元/千次</td></tr>
+<tr><td>OOMKill 退出码</td><td>137</td></tr>
+<tr><td>QoS 驱逐顺序</td><td>BestEffort → Burstable → Guaranteed</td></tr>
+<tr><td>NMT 开销</td><td>5%~10%，只在取证期开</td></tr>
+<tr><td>中断通知</td><td>Spot 约 2 分钟量级</td></tr>
+</table>
+<h2>L9 十四问答</h2>
+<div class="qa"><p><strong>Q1：request 和 limit 有什么区别？只设一个行不行？</strong></p>
+<ul><li>request 是调度承诺与计费口径，limit 是 cgroup 硬顶。只设 limit 不设 request 会变 BestEffort 最先被驱逐；只设 request 不设 limit 则节点突发时失去保护。生产至少内存两者都设，CPU 看是否独占节点。</li></ul></div>
+<div class="qa"><p><strong>Q2：K8s 上 Java 服务被 OOMKill（137），但 JVM 从没抛 OOM，矛盾吗？</strong></p>
+<ul><li>不矛盾，两个 OOM 是不同层：JVM 抛的 OOM 是堆内分配失败；137 是内核按 RSS 越界杀进程。后者要按五笔账（堆+元空间+栈+Direct+CodeCache）重算，加 -Xmx 只会更糟。</li></ul></div>
+<div class="qa"><p><strong>Q3：CPU 使用率才 30%，P99 却涨了 10 倍，为什么？</strong></p>
+<ul><li>典型 CFS 节流：使用率按墙钟统计，被按住的时间不计入使用。看 cpu.stat 的 nr_throttled/nr_periods，比 CPU 使用率真实得多。</li></ul></div>
+<div class="qa"><p><strong>Q4：MaxRAMPercentage 和 -Xmx 同时设，谁生效？</strong></p>
+<ul><li>-Xmx 优先。但 MaxDirectMemorySize、Metaspace、线程栈不受 -Xmx 约束，堆外五笔要单独算，否则照样 137。</li></ul></div>
+<div class="qa"><p><strong>Q5：怎么定 request 才不浪费又不挨打？</strong></p>
+<ul><li>request = P95 × 1.2，观察窗口 ≥ 2 周且含峰值日；P99 尖峰靠弹性兜底，不靠 request 兜底。</li></ul></div>
+<div class="qa"><p><strong>Q6：超卖率定多少合适？</strong></p>
+<ul><li>安全超卖率 ≈ 0.7 ÷ P95 单机利用率。单机 P95 利用率 45% → 约 1.55。超过后排队相变，P99 非线性恶化。</li></ul></div>
+<div class="qa"><p><strong>Q7：为什么 request=limit（Guaranteed）反而更贵？</strong></p>
+<ul><li>调度器按 request 装箱，两者相等意味着每个 Pod 都按峰值占死资源，装箱率从 75% 掉到 35%，等于多买一倍机器换确定性。</li></ul></div>
+<div class="qa"><p><strong>Q8：BestEffort 适合什么负载？</strong></p>
+<ul><li>可丢弃、可重入、无状态的离线任务。核心链路用 BestEffort 等于把「最后被驱逐」的资格让出去。</li></ul></div>
+<div class="qa"><p><strong>Q9：exit 137 和 exit 1 / exit 3 怎么区分？</strong></p>
+<ul><li>137 = 128+9，内核 SIGKILL（OOMKill/驱逐）；1 = JVM 自身错误退出；3 = 安全关闭钩子的标准退出码。32 期有完整对照。</li></ul></div>
+<div class="qa"><p><strong>Q10：jcmd NMT 的坑？</strong></p>
+<ul><li>需要启动参数 -XX:NativeMemoryTracking=summary，自身 5%~10% 开销，只在取证窗口开，别常开。</li></ul></div>
+<div class="qa"><p><strong>Q11：HPA 弹性能替代右置吗？</strong></p>
+<ul><li>不能。HPA 调副本数，右置调单副本 request。副本数再少，单副本 request 虚高一样浪费；两者是正交轴。</li></ul></div>
+<div class="qa"><p><strong>Q12：Spot 实例适合放什么？</strong></p>
+<ul><li>无状态、可重入、有健康检查与优雅下线的服务，或离线计算。本地缓存重建成本高的服务要控制 Spot 占比。</li></ul></div>
+<div class="qa"><p><strong>Q13：怎么向老板证明降本没有伤稳定性？</strong></p>
+<ul><li>同时报三组数：单位成本、P99、错误预算燃烧率。只报账单不报 P99 的降本汇报都是耍流氓。</li></ul></div>
+<div class="qa"><p><strong>Q14：日志和镜像怎么也算进成本？</strong></p>
+<ul><li>日志约占 15%（存储+采集+索引），过期镜像约 5%，冗余副本约 8%。只砍机器不动这三项，第二个月账单不会变。</li></ul></div>
+
+<h2>L10 三道模拟面试（四档）</h2>
+<h3>模拟题 1：P99 从 50ms 涨到 600ms，CPU 使用率只有 30%，怎么排查？</h3>
+<div class="tier"><p><strong>不及格</strong>：加机器、重启服务、看监控图说「有点抖」。</p></div>
+<div class="tier"><p><strong>及格</strong>：怀疑 GC 或锁，看 GC 日志和线程栈，能说出要看 cpu.stat。</p></div>
+<div class="tier"><p><strong>良好</strong>：按链路查——先确认是全接口还是单接口；全接口优先怀疑 CFS 节流（nr_throttled/nr_periods）与节点争抢；给出节流率与 P99 的正相关证据。</p></div>
+<div class="tier"><p><strong>优秀</strong>：指出「使用率 30% 与 P99 恶化」正是 CFS 节流的指纹（被按住的墙钟不算使用）；给出 quota=2 核、8 线程需求 → 理论节流 75% 的推算；同时验证 throttled_time 增量、节点邻居干扰，最后落两条动作：独占节点去 limit 或右置核数，并把 ρ 压回 0.71 以下。</p></div>
+<h3>模拟题 2：K8s 上 Java 服务频繁被 OOMKill（137），JVM 从不抛 OOM，如何定堆？</h3>
+<div class="tier"><p><strong>不及格</strong>：把 -Xmx 从 2G 调到 3.5G。</p></div>
+<div class="tier"><p><strong>及格</strong>：知道 137 是内核杀的，会 kubectl describe 看 OOMKilled，建议开 NMT。</p></div>
+<div class="tier"><p><strong>良好</strong>：按五笔账拆 RSS（堆+Metaspace+栈+Direct+CodeCache），指出 MaxDirectMemorySize 跟随 Xmx 是暗雷，给出 limit 4Gi 下 -Xmx2500m 的推导。</p></div>
+<div class="tier"><p><strong>优秀</strong>：先取证后定堆——dmesg/memory.events 确认 oom_kill、NMT 对账五笔、jcmd VM.flags 验证实际生效参数（防 JAVA_TOOL_OPTIONS 被覆盖）；给出两套方案（固定 -Xmx + 显式 cap 堆外 vs MaxRAMPercentage=60）；并说明 QoS 类型与驱逐顺序，把「治 OOM」扩展成「治被驱逐」。</p></div>
+<h3>模拟题 3：老板要求集群成本降 40%，你怎么做？</h3>
+<div class="tier"><p><strong>不及格</strong>：直接砍机器，或者报「我们用 Spot」。</p></div>
+<div class="tier"><p><strong>及格</strong>：右置 + Spot 两招，能说出大概省 30%。</p></div>
+<div class="tier"><p><strong>良好</strong>：四板斧齐全（右置/混部/弹性/Spot），有瀑布数字（100→70→55→42→34），知道顺序不能乱。</p></div>
+<div class="tier"><p><strong>优秀</strong>：先量化三本账（买了/要了/用了），把闲置 560 核作为主战场；按回滚成本递增排顺序；每把斧给出坑与回退预案（右置看 P95×1.2、混部要可重入、弹性要预热、Spot 要 2 分钟中断预算）；承诺用「单位成本 + P99 + 错误预算」三指标验收，而不是只交一张省了 66% 的瀑布图。</p></div>
+
+<h2>L11 全 40 期地图（本期接缝）</h2>
+<div class="fig">
+<svg viewBox="0 0 900 336" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei,PingFang SC,sans-serif">
+<text x="24" y="32" font-size="15" font-weight="bold" fill="#1e293b">全 40 期知识地图：八个板块，本期点亮「工程 · 成本」</text>
+<rect x="24" y="58" width="195" height="106" fill="#eef4ff" stroke="#3b82f6" stroke-width="1.2" rx="10"/>
+<rect x="234" y="58" width="195" height="106" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.2" rx="10"/>
+<rect x="444" y="58" width="195" height="106" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.2" rx="10"/>
+<rect x="654" y="58" width="195" height="106" fill="#fff7ed" stroke="#d97706" stroke-width="1.2" rx="10"/>
+<rect x="24" y="192" width="195" height="106" fill="#fdf2f8" stroke="#be185d" stroke-width="1.2" rx="10"/>
+<rect x="234" y="192" width="195" height="106" fill="#ecfeff" stroke="#0891b2" stroke-width="1.2" rx="10"/>
+<rect x="444" y="192" width="195" height="106" fill="#fff1f2" stroke="#dc2626" stroke-width="1.2" rx="10"/>
+<rect x="654" y="192" width="195" height="106" fill="#f0f9ff" stroke="#2563eb" stroke-width="2.5" rx="10"/>
+<text x="121" y="86" font-size="13" font-weight="bold" fill="#1d4ed8" text-anchor="middle">Java 核心</text>
+<text x="121" y="112" font-size="10.5" fill="#334155" text-anchor="middle">01 02 03 13</text>
+<text x="121" y="132" font-size="10.5" fill="#334155" text-anchor="middle">14 20 23</text>
+<text x="331" y="86" font-size="13" font-weight="bold" fill="#6d28d9" text-anchor="middle">框架</text>
+<text x="331" y="112" font-size="10.5" fill="#334155" text-anchor="middle">04 15 24</text>
+<text x="541" y="86" font-size="13" font-weight="bold" fill="#15803d" text-anchor="middle">存储</text>
+<text x="541" y="112" font-size="10.5" fill="#334155" text-anchor="middle">05 16 25</text>
+<text x="751" y="86" font-size="13" font-weight="bold" fill="#b45309" text-anchor="middle">缓存与 MQ</text>
+<text x="751" y="112" font-size="10.5" fill="#334155" text-anchor="middle">06 17 07 18</text>
+<text x="121" y="220" font-size="13" font-weight="bold" fill="#be185d" text-anchor="middle">分布式</text>
+<text x="121" y="246" font-size="10.5" fill="#334155" text-anchor="middle">08 29 30 31</text>
+<text x="121" y="266" font-size="10.5" fill="#334155" text-anchor="middle">34 35 36</text>
+<text x="331" y="220" font-size="13" font-weight="bold" fill="#0e7490" text-anchor="middle">性能</text>
+<text x="331" y="246" font-size="10.5" fill="#334155" text-anchor="middle">12 19 22</text>
+<text x="331" y="266" font-size="10.5" fill="#334155" text-anchor="middle">37 39</text>
+<text x="541" y="220" font-size="13" font-weight="bold" fill="#b91c1c" text-anchor="middle">安全</text>
+<text x="541" y="246" font-size="10.5" fill="#334155" text-anchor="middle">33 38</text>
+<text x="751" y="220" font-size="13" font-weight="bold" fill="#1d4ed8" text-anchor="middle">工程（本期）</text>
+<text x="751" y="246" font-size="10.5" fill="#334155" text-anchor="middle">10 11 21 26</text>
+<text x="751" y="266" font-size="10.5" fill="#334155" text-anchor="middle">27 28 32 40</text>
+<text x="24" y="326" font-size="12" fill="#64748b">接缝：12 期堆参数推导 · 21 期 RSS 拆账 · 30 期 0.71 相变 · 32 期 cgroup 边界——本期把四条线拧成「成本」这一根轴。</text>
+</svg>
+<div class="figcap">图 12 · 全 40 期地图：本期为工程板块第 8 篇</div>
+</div>
+<ul>
+<li>本期接缝：12 期给堆参数推导、21 期给 RSS 拆账、30 期给 0.71 相变、32 期给 cgroup 边界——本期把四条线拧成「成本」这一根轴。</li>
+<li>预告（第 41 期）：架构演进方法论——拆分与合并的决策边界（什么时候该拆微服务、什么时候该合回单体，用团队拓扑与变更成本算账）。</li>
+</ul>
+
+<footer>Java 面试深挖 · 第 40 期 · 云原生成本治理 | 数字口径：200×8C16G 集群模型 + 30 期排队相变实测 + 32 期 cgroup 源码口径 | 本系列所有图表数字均可复算</footer>
+</div>
+</body>
+</html>

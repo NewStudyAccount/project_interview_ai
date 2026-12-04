@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Java 面试深挖 36 · 分布式任务调度与定时任务</title>
+<style>
+:root{
+  --ink:#1a1d21; --ink2:#3d454e; --muted:#6b7683; --line:#e4e8ed; --line2:#d4dae1;
+  --bg:#ffffff; --panel:#f7f9fb; --panel2:#eef2f6;
+  --blue:#1a5fb4; --blue-soft:#e8f0fb;
+  --red:#c62828; --red-soft:#fdeceb;
+  --green:#1e7d3c; --green-soft:#e9f5ec;
+  --amber:#9a6400; --amber-soft:#fdf4e3;
+  --purple:#6a3fa0; --purple-soft:#f2ecfb;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.78; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1000px; margin:0 auto; padding:0 28px 80px}
+.hero{padding:56px 0 30px; border-bottom:2px solid var(--ink)}
+.hero .kicker{font-size:12.5px; letter-spacing:.16em; color:var(--muted); text-transform:uppercase; font-weight:600}
+.hero h1{margin:14px 0 10px; font-size:35px; line-height:1.26; letter-spacing:-.5px; font-weight:800}
+.hero .sub{color:var(--ink2); font-size:16.5px; max-width:820px}
+.hero .meta{margin-top:22px; display:flex; flex-wrap:wrap; gap:8px}
+.tag{font-size:12.5px; padding:4px 11px; border-radius:999px; background:var(--panel2); color:var(--ink2); font-weight:600}
+.tag.b{background:var(--blue-soft); color:var(--blue)}
+.tag.r{background:var(--red-soft); color:var(--red)}
+.tag.g{background:var(--green-soft); color:var(--green)}
+.tag.a{background:var(--amber-soft); color:var(--amber)}
+h2{
+  margin:56px 0 18px; padding:14px 0 14px 18px; font-size:23px; font-weight:800; letter-spacing:-.2px;
+  border-left:4px solid var(--blue); background:linear-gradient(90deg,var(--blue-soft),transparent 62%);
+  border-radius:0 6px 6px 0;
+}
+h2 .n{display:inline-block; min-width:38px; color:var(--blue); font-variant-numeric:tabular-nums}
+h3{margin:32px 0 12px; font-size:17.5px; font-weight:750; color:var(--ink)}
+h3::before{content:""; display:inline-block; width:6px; height:6px; background:var(--blue); border-radius:1px; margin-right:9px; vertical-align:2px}
+p{margin:12px 0}
+strong{font-weight:700; color:#101418}
+em{font-style:normal; background:linear-gradient(transparent 62%, #ffe9a8 62%); padding:0 1px}
+code{font-family:"JetBrains Mono",Consolas,"Courier New",monospace; font-size:13px; background:var(--panel2);
+  padding:1.5px 5px; border-radius:4px; color:#a03060}
+.lead{font-size:16px; color:var(--ink2)}
+ul,ol{margin:12px 0; padding-left:22px}
+li{margin:7px 0}
+li::marker{color:var(--muted)}
+table{width:100%; border-collapse:collapse; margin:20px 0; font-size:13.5px; background:#fff}
+th{background:var(--panel2); text-align:left; padding:10px 12px; font-weight:700; border-bottom:2px solid var(--line2); font-size:13px}
+td{padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+tr:last-child td{border-bottom:1px solid var(--line2)}
+td code{font-size:12.5px}
+pre{
+  position:relative; margin:20px 0; padding:18px 18px 16px; background:#1c2128; color:#d7dde5;
+  border-radius:9px; overflow-x:auto; font-size:13px; line-height:1.68;
+  font-family:"JetBrains Mono",Consolas,"Courier New",monospace;
+}
+pre::before{content:attr(data-lang); position:absolute; top:0; right:0; font-size:10.5px; letter-spacing:.1em;
+  color:#7d8794; background:#252b33; padding:3px 10px; border-radius:0 9px 0 6px; text-transform:uppercase}
+pre code{background:none; padding:0; color:inherit; font-size:inherit}
+.k{color:#ff7b72}
+.s{color:#a5d6a7}
+.c{color:#8b949e; font-style:italic}
+.num{color:#79c0ff}
+figure{margin:26px 0; background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:18px 18px 10px}
+figure svg{display:block; width:100%; height:auto}
+figcaption{margin-top:8px; font-size:12.5px; color:var(--muted); text-align:center; line-height:1.6}
+figcaption b{color:var(--ink2)}
+.box{border-radius:9px; padding:14px 18px; margin:20px 0; border:1px solid var(--line2); background:var(--panel)}
+.box .h{font-weight:750; font-size:13.5px; letter-spacing:.02em; margin-bottom:6px; display:flex; align-items:center; gap:8px}
+.box p:last-child{margin-bottom:0}
+.box.blue{background:var(--blue-soft); border-color:#bcd4f2} .box.blue .h{color:var(--blue)}
+.box.red{background:var(--red-soft); border-color:#f3c9c6} .box.red .h{color:var(--red)}
+.box.green{background:var(--green-soft); border-color:#c2e2cc} .box.green .h{color:var(--green)}
+.box.amber{background:var(--amber-soft); border-color:#efd9ab} .box.amber .h{color:var(--amber)}
+.box.purple{background:var(--purple-soft); border-color:#d7c9ef} .box.purple .h{color:var(--purple)}
+.grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:20px 0}
+.grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:20px 0}
+.card{background:#fff; border:1px solid var(--line); border-radius:9px; padding:14px 16px}
+.card .t{font-weight:750; font-size:14px; margin-bottom:5px; color:var(--ink)}
+.card .d{font-size:13px; color:var(--ink2); line-height:1.65}
+.card.r{border-top:3px solid var(--red)} .card.g{border-top:3px solid var(--green)}
+.card.b{border-top:3px solid var(--blue)} .card.a{border-top:3px solid var(--amber)}
+.qa{border-left:3px solid var(--line2); padding:2px 0 2px 16px; margin:18px 0}
+.qa .q{font-weight:750; color:var(--ink); font-size:14.5px}
+.qa .q::before{content:"Q "; color:var(--blue); font-weight:800}
+.qa .a{color:var(--ink2); font-size:14px; margin-top:5px}
+.qa .a::before{content:"A "; color:var(--green); font-weight:800}
+.mt{background:#fff; border:1px solid var(--line); border-radius:11px; padding:20px 22px; margin:24px 0}
+.mt .qh{font-weight:800; font-size:15.5px; margin-bottom:10px; color:var(--ink)}
+.mt .qh span{background:var(--ink); color:#fff; font-size:11.5px; padding:2px 8px; border-radius:4px; margin-right:9px; letter-spacing:.05em}
+.lv{margin-top:14px; padding:11px 14px; border-radius:7px; font-size:13.5px; line-height:1.7}
+.lv .lb{font-weight:750; font-size:12px; letter-spacing:.05em; margin-right:8px}
+.lv.l1{background:#fbeceb; border-left:3px solid #d9534f} .lv.l1 .lb{color:#c62828}
+.lv.l2{background:#fdf6e6; border-left:3px solid #d9a441} .lv.l2 .lb{color:#9a6400}
+.lv.l3{background:#eaf2fd; border-left:3px solid #4a86c8} .lv.l3 .lb{color:#1a5fb4}
+.lv.l4{background:#eaf6ee; border-left:3px solid #3f9b5c} .lv.l4 .lb{color:#1e7d3c}
+.foot{margin-top:70px; padding-top:26px; border-top:1px solid var(--line); color:var(--muted); font-size:13px}
+.next{margin-top:26px; background:var(--panel2); border-radius:9px; padding:16px 20px; font-size:13.5px; color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="hero">
+  <div class="kicker">Java Interview Deep Dive · No.36</div>
+  <h1>分布式任务调度与定时任务</h1>
+  <div class="sub">从「cron 一行写错错过 3 小时」到「双主脑裂重复触发 5 次」。本期把定时任务从"会写 @Scheduled 就行"拆成三层账：<b>错过 / 重复 / 顺序</b>。核心结论：cron 字段里藏着 5 个陷阱（时区、DST、L、?、字段数）；错过补偿有 4 档策略；调度器高可用有 3 种做法，脑裂有 3 种形态；分片任务的 rebalance 瞬间是重灾区。</div>
+  <div class="meta">
+    <span class="tag b">错过补偿四档</span>
+    <span class="tag r">脑裂三形态</span>
+    <span class="tag g">分片与 rebalance</span>
+    <span class="tag a">xxl-job vs ElasticJob</span>
+    <span class="tag">14 问答 · 3 模拟题</span>
+  </div>
+</div>
+
+<!-- ============ L0 ============ -->
+<h2><span class="n">L0</span> 定时任务的三层账：错过、重复、顺序</h2>
+<p class="lead">定时任务的所有事故都可以塞进三个抽屉。先看账本，再谈机制。</p>
+
+<table>
+<thead><tr><th>层</th><th>症状</th><th>一句根因</th><th>典型事故</th></tr></thead>
+<tbody>
+<tr><td><strong>错过</strong></td><td>该跑没跑</td><td>调度器宕机 / 时钟漂移 / DST 跳变</td><td>对账任务错过 → 账差挂 1 天</td></tr>
+<tr><td><strong>重复</strong></td><td>一次跑多次</td><td>双主脑裂 / failover 重试 / 阻塞覆盖</td><td>重复发券 → 资损</td></tr>
+<tr><td><strong>顺序</strong></td><td>跑了但乱</td><td>分片乱序 / 重试乱序 / 跨节点并发</td><td>先清后写 → 脏数据</td></tr>
+</tbody>
+</table>
+
+<figure>
+<svg viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="三层账对照">
+  <!-- 三个抽屉 -->
+  <rect x="40" y="40" width="260" height="240" rx="10" fill="#fdeceb" stroke="#c62828" stroke-width="2"/>
+  <rect x="320" y="40" width="260" height="240" rx="10" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <rect x="600" y="40" width="260" height="240" rx="10" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+
+  <!-- 标题 -->
+  <text x="170" y="76" text-anchor="middle" font-size="19" font-weight="800" fill="#c62828">错过</text>
+  <text x="450" y="76" text-anchor="middle" font-size="19" font-weight="800" fill="#9a6400">重复</text>
+  <text x="730" y="76" text-anchor="middle" font-size="19" font-weight="800" fill="#1a5fb4">顺序</text>
+
+  <!-- 症状 -->
+  <text x="170" y="110" text-anchor="middle" font-size="14" fill="#3d454e">该跑没跑</text>
+  <text x="450" y="110" text-anchor="middle" font-size="14" fill="#3d454e">一次跑多次</text>
+  <text x="730" y="110" text-anchor="middle" font-size="14" fill="#3d454e">跑了但乱</text>
+
+  <!-- 根因三行 -->
+  <text x="60" y="150" font-size="12.5" fill="#3d454e">· 调度器宕机</text>
+  <text x="60" y="175" font-size="12.5" fill="#3d454e">· 时钟漂移</text>
+  <text x="60" y="200" font-size="12.5" fill="#3d454e">· DST 跳变</text>
+
+  <text x="340" y="150" font-size="12.5" fill="#3d454e">· 双主脑裂</text>
+  <text x="340" y="175" font-size="12.5" fill="#3d454e">· failover 重试</text>
+  <text x="340" y="200" font-size="12.5" fill="#3d454e">· 阻塞覆盖</text>
+
+  <text x="620" y="150" font-size="12.5" fill="#3d454e">· 分片乱序</text>
+  <text x="620" y="175" font-size="12.5" fill="#3d454e">· 重试乱序</text>
+  <text x="620" y="200" font-size="12.5" fill="#3d454e">· 跨节点并发</text>
+
+  <!-- 后果 -->
+  <rect x="60" y="232" width="220" height="36" rx="6" fill="#c62828"/>
+  <text x="170" y="255" text-anchor="middle" font-size="13" fill="#ffffff" font-weight="700">账差挂 1 天</text>
+  <rect x="340" y="232" width="220" height="36" rx="6" fill="#9a6400"/>
+  <text x="450" y="255" text-anchor="middle" font-size="13" fill="#ffffff" font-weight="700">重复发券资损</text>
+  <rect x="620" y="232" width="220" height="36" rx="6" fill="#1a5fb4"/>
+  <text x="730" y="255" text-anchor="middle" font-size="13" fill="#ffffff" font-weight="700">先清后写脏数据</text>
+
+  <!-- 顶部标题 -->
+  <text x="450" y="25" text-anchor="middle" font-size="13" fill="#6b7683">定时任务事故的三个抽屉</text>
+</svg>
+<figcaption><b>图 1</b> · 定时任务事故分类：错过 / 重复 / 顺序三层。所有事故都可以塞进这三个抽屉。</figcaption>
+</figure>
+
+<div class="box red">
+  <div class="h">为什么"会写 @Scheduled"远远不够</div>
+  <p>单机 <code>@Scheduled</code> 默认单线程，前一个任务没跑完，后一个<strong>直接跳过</strong>（不是排队），且<strong>没有任何错过补偿</strong>。Spring 没有 misfire 概念，Quartz 有 4 档，xxl-job 有 1 档，ElasticJob 有 2 档——这是面试里最容易被追问的差异。</p>
+</div>
+
+<div class="grid3">
+  <div class="card r">
+    <div class="t">错过账</div>
+    <div class="d">每小时一次的任务，宕机 3 小时 → <b>补 3 次 / 补 1 次 / 不补</b>，三种做法业务后果差 3 倍。</div>
+  </div>
+  <div class="card a">
+    <div class="t">重复账</div>
+    <div class="d">xxl-job 注册 30s 心跳、90s 判死 → <b>故障切换窗口 90 秒</b>内可能双触发。</div>
+  </div>
+  <div class="card b">
+    <div class="t">顺序账</div>
+    <div class="d">10 个分片 × 5 台机器，rebalance 瞬间最坏出现 <b>2 台同时持有分片 0</b>。</div>
+  </div>
+</div>
+
+<div class="box blue">
+  <div class="h">回答分层</div>
+  <p>不及格只背"用 Quartz/xxl-job"；及格能说错过补偿；良好能说脑裂与选主；优秀能算切换窗口与幂等键设计。</p>
+</div>
+
+<!-- ============ L1 ============ -->
+<h2><span class="n">L1</span> cron 表达式的五个陷阱</h2>
+<p class="lead">同一个 cron，在不同时区、不同字段数下含义完全不同。先把这五个陷阱钉住。</p>
+
+<h3>陷阱 1：时区——"0 0 2 * * ?" 到底是哪个 2 点</h3>
+<table>
+<thead><tr><th>框架</th><th>时区来源</th><th>后果</th></tr></thead>
+<tbody>
+<tr><td>Unix crontab</td><td>服务器系统时区</td><td>容器 UTC vs 宿主 CST 差 8 小时</td></tr>
+<tr><td>Spring <code>@Scheduled</code></td><td>JVM 默认时区（<code>-Duser.timezone</code>）</td><td>同一集群两台机器时区不同 → 各跑各的</td></tr>
+<tr><td>Quartz</td><td><code>CronExpression</code> 可指定 <code>TimeZone</code></td><td>推荐显式传</td></tr>
+<tr><td>xxl-job</td><td><strong>调度中心的时区</strong>（不是执行器）</td><td>执行器在不同国家也按中心时区跑</td></tr>
+</tbody>
+</table>
+
+<pre data-lang="Java"><code><span class="c">// Quartz：显式时区，不依赖 JVM 默认</span>
+<span class="k">CronExpression</span> exp = <span class="k">new</span> CronExpression(<span class="s">"0 0 2 * * ?"</span>);
+exp.setTimeZone(TimeZone.getTimeZone(<span class="s">"Asia/Shanghai"</span>));
+<span class="k">Date</span> next = exp.getNextValidTimeAfter(<span class="k">new</span> Date());</code></pre>
+
+<h3>陷阱 2：DST——一年 2 次，每次 1 小时的坑</h3>
+<p>美欧实行夏令时。Spring forward（春季拨快）时 2:00-3:00 直接跳过；Fall back（秋季拨慢）时 1:00-2:00 出现两次。</p>
+<ul>
+  <li><code>0 30 2 * * ?</code>（每天 2:30）：<strong>春季那天根本不触发</strong>（2:30 不存在）；秋季那天<strong>触发两次</strong>。</li>
+  <li>解法 1：把调度点挪到 DST 不受影响的时间（如 4:00）。</li>
+  <li>解法 2：用 misfire 补偿策略兜底（L2）。</li>
+  <li>解法 3：调度中心按 UTC 存储、按业务时区渲染，代码里所有比较都用 <code>Instant</code>。</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 900 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DST 跳变对 cron 的影响">
+  <!-- 时间轴 -->
+  <line x1="60" y1="150" x2="840" y2="150" stroke="#3d454e" stroke-width="2"/>
+
+  <!-- 正常日 -->
+  <circle cx="160" cy="150" r="9" fill="#1e7d3c"/>
+  <text x="160" y="125" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">正常日</text>
+  <text x="160" y="182" text-anchor="middle" font-size="12" fill="#3d454e">2:30 触发 1 次</text>
+
+  <!-- Spring forward -->
+  <circle cx="380" cy="150" r="9" fill="#c62828"/>
+  <text x="380" y="125" text-anchor="middle" font-size="13" font-weight="700" fill="#c62828">Spring forward</text>
+  <text x="380" y="182" text-anchor="middle" font-size="12" fill="#3d454e">2:30 不存在</text>
+  <text x="380" y="202" text-anchor="middle" font-size="12" fill="#c62828" font-weight="700">不触发</text>
+
+  <!-- 跳变箭头 -->
+  <polygon points="270,145 300,145 300,138 320,150 300,162 300,155 270,155" fill="#c62828"/>
+  <text x="265" y="132" text-anchor="middle" font-size="11" fill="#c62828">2:00→3:00 跳过</text>
+
+  <!-- Fall back -->
+  <circle cx="620" cy="150" r="9" fill="#9a6400"/>
+  <text x="620" y="125" text-anchor="middle" font-size="13" font-weight="700" fill="#9a6400">Fall back</text>
+  <text x="620" y="182" text-anchor="middle" font-size="12" fill="#3d454e">2:30 出现两次</text>
+  <text x="620" y="202" text-anchor="middle" font-size="12" fill="#9a6400" font-weight="700">触发 2 次</text>
+
+  <!-- 回拨箭头 -->
+  <polygon points="510,145 540,145 540,138 560,150 540,162 540,155 510,155" fill="#9a6400"/>
+  <text x="535" y="132" text-anchor="middle" font-size="11" fill="#9a6400">3:00→2:00 回拨</text>
+
+  <!-- 解法 -->
+  <rect x="720" y="120" width="120" height="60" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="780" y="145" text-anchor="middle" font-size="12" font-weight="700" fill="#1a5fb4">解法</text>
+  <text x="780" y="165" text-anchor="middle" font-size="11" fill="#3d454e">挪到 4:00</text>
+
+  <!-- 标题 -->
+  <text x="450" y="40" text-anchor="middle" font-size="13" fill="#6b7683">DST 切换对 "0 30 2 * * ?" 的影响</text>
+  <text x="450" y="62" text-anchor="middle" font-size="11" fill="#6b7683">美欧每年 3 月 / 11 月各一次</text>
+
+  <!-- 底部注释 -->
+  <text x="450" y="255" text-anchor="middle" font-size="11.5" fill="#6b7683">推荐：跨时区部署一律用 UTC 存储 + 业务时区渲染，代码里所有时间比较用 Instant</text>
+  <text x="450" y="275" text-anchor="middle" font-size="11.5" fill="#6b7683">DST 期间 cron 字段的"2:30"是字面值，不随本地时区跳变</text>
+</svg>
+<figcaption><b>图 2</b> · DST 切换对 cron 的影响：Spring forward 跳过、Fall back 重复。每年 2 次，每次 1 小时。</figcaption>
+</figure>
+
+<h3>陷阱 3：L 字段——最后一天 ≠ 每月最后 7 天</h3>
+<ul>
+  <li><code>0 0 0 L * ?</code> = 每月<strong>最后一天</strong> 0 点。</li>
+  <li><code>0 0 0 ? * 5L</code> = 每月<strong>最后一个周五</strong>（day-of-week=5 且 L）。</li>
+  <li><code>0 0 0 LW * ?</code> = 每月最后一个工作日（L + W 组合，Quartz 支持，Spring 不支持）。</li>
+  <li><code>L</code> <strong>不能与数字共存</strong>：<code>0 0 0 5L * ?</code> 是非法的（Quartz 抛 ParseException）。</li>
+</ul>
+
+<h3>陷阱 4：? 与 * 的区别——只能二选一</h3>
+<ul>
+  <li><code>?</code> 只能出现在 <strong>day-of-month</strong> 或 <strong>day-of-week</strong> 字段，且这两者<strong>必须有一个是 <code>?</code></strong>。</li>
+  <li><code>0 0 0 * * ?</code> = 每天（day-of-week 不指定）。</li>
+  <li><code>0 0 0 ? * MON</code> = 每周一。</li>
+  <li><code>0 0 0 * * MON</code> = <strong>非法</strong>（day-of-month 是 <code>*</code>、day-of-week 是 MON，两边都"指定"了）。</li>
+</ul>
+
+<h3>陷阱 5：字段数——5 / 6 / 7 字段三种方言</h3>
+<table>
+<thead><tr><th>方言</th><th>字段顺序</th><th>例子</th><th>用在哪</th></tr></thead>
+<tbody>
+<tr><td>Unix 5 字段</td><td>分 时 日 月 周</td><td><code>30 2 * * *</code></td><td>crontab</td></tr>
+<tr><td>Spring/Quartz 6 字段</td><td>秒 分 时 日 月 周</td><td><code>0 30 2 * * ?</code></td><td><code>@Scheduled</code></td></tr>
+<tr><td>Quartz 7 字段</td><td>秒 分 时 日 月 周 <strong>年</strong></td><td><code>0 30 2 * * ? 2026</code></td><td>带年份的 Quartz</td></tr>
+<tr><td>K8s CronJob 5 字段</td><td>分 时 日 月 周</td><td><code>30 2 * * *</code></td><td>K8s 1.x</td></tr>
+</tbody>
+</table>
+
+<div class="box amber">
+  <div class="h">字段数差一位 = 语义差一截</div>
+  <p><code>0 30 2 * * ?</code>（6 字段）写成 Unix 风格 <code>30 2 * * *</code> 会被解析成"每月 30 号 2 点"或直接报错，且报错信息常常看不出来。</p>
+</div>
+
+<!-- ============ L2 ============ -->
+<h2><span class="n">L2</span> 错过补偿四档：misfireThreshold 决定"算不算错过"</h2>
+<p class="lead">任务没在预定时间触发，调度器<strong>醒来后</strong>怎么处理？这就是 misfire 策略。</p>
+
+<table>
+<thead><tr><th>档位</th><th>Quartz 常量</th><th>行为</th><th>适用</th></tr></thead>
+<tbody>
+<tr><td><strong>忽略</strong></td><td><code>withMisfireHandlingInstructionDoNothing</code></td><td>丢弃，等下一次</td><td>日志轮转、缓存刷新</td></tr>
+<tr><td><strong>补一次</strong></td><td><code>withMisfireHandlingInstructionFireNow</code></td><td>立刻补 1 次</td><td>对账、扣款（宁可少跑不错跑）</td></tr>
+<tr><td><strong>补全部</strong></td><td><code>withMisfireHandlingInstructionFireAndProceed</code></td><td>按原计划补 N 次</td><td>计数、报表（漏一条就不准）</td></tr>
+<tr><td><strong>忽略并改状态</strong></td><td><code>withMisfireHandlingInstructionIgnoreMisfires</code></td><td>不丢任何一次，全补</td><td>严格审计</td></tr>
+</tbody>
+</table>
+
+<h3>misfireThreshold：多"晚"算 misfire？</h3>
+<ul>
+  <li>Quartz 默认 <strong>0ms</strong>：任何错过都算 misfire。</li>
+  <li>设为 <strong>60000ms</strong>：1 分钟内的"晚触发"不算 misfire，直接按正常下一次跑。</li>
+  <li>业务含义：阈值越大，越宽容"调度抖动"；越小，越严格"准点"。</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="错过补偿四档时间轴对照">
+  <!-- 四行时间轴 -->
+  <!-- 行1: 计划 -->
+  <line x1="160" y1="60" x2="820" y2="60" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="60" y="65" font-size="12.5" font-weight="700" fill="#3d454e">计划触发</text>
+  <circle cx="260" cy="60" r="6" fill="#1a5fb4"/>
+  <circle cx="410" cy="60" r="6" fill="#1a5fb4"/>
+  <circle cx="560" cy="60" r="6" fill="#1a5fb4"/>
+  <circle cx="710" cy="60" r="6" fill="#1a5fb4"/>
+  <text x="260" y="42" text-anchor="middle" font-size="11" fill="#1a5fb4">1:00</text>
+  <text x="410" y="42" text-anchor="middle" font-size="11" fill="#1a5fb4">2:00</text>
+  <text x="560" y="42" text-anchor="middle" font-size="11" fill="#1a5fb4">3:00</text>
+  <text x="710" y="42" text-anchor="middle" font-size="11" fill="#1a5fb4">4:00</text>
+
+  <!-- 宕机区间 -->
+  <rect x="380" y="82" width="240" height="22" rx="4" fill="#fdeceb" stroke="#c62828" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="500" y="98" text-anchor="middle" font-size="11.5" fill="#c62828" font-weight="700">宕机 3 小时（2:00-5:00）</text>
+
+  <!-- 行2: 补一次 -->
+  <line x1="160" y1="140" x2="820" y2="140" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="60" y="145" font-size="12.5" font-weight="700" fill="#1e7d3c">补一次</text>
+  <circle cx="260" cy="140" r="6" fill="#1e7d3c"/>
+  <circle cx="710" cy="140" r="6" fill="#1e7d3c"/>
+  <text x="710" y="125" text-anchor="middle" font-size="11" fill="#1e7d3c">5:00 补 1 次</text>
+  <text x="780" y="145" font-size="11" fill="#c62828">漏 2 个窗口</text>
+
+  <!-- 行3: 补全部 -->
+  <line x1="160" y1="200" x2="820" y2="200" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="60" y="205" font-size="12.5" font-weight="700" fill="#9a6400">补全部</text>
+  <circle cx="260" cy="200" r="6" fill="#9a6400"/>
+  <circle cx="640" cy="200" r="6" fill="#9a6400"/>
+  <circle cx="670" cy="200" r="6" fill="#9a6400"/>
+  <circle cx="700" cy="200" r="6" fill="#9a6400"/>
+  <text x="670" y="185" text-anchor="middle" font-size="11" fill="#9a6400">5:00 连补 3 次</text>
+  <text x="780" y="205" font-size="11" fill="#1e7d3c">数据完整</text>
+
+  <!-- 行4: 不补 -->
+  <line x1="160" y1="260" x2="820" y2="260" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="60" y="265" font-size="12.5" font-weight="700" fill="#c62828">不补</text>
+  <circle cx="260" cy="260" r="6" fill="#c62828"/>
+  <text x="500" y="265" text-anchor="middle" font-size="11.5" fill="#c62828">3 个窗口全漏</text>
+
+  <!-- 标题 -->
+  <text x="450" y="22" text-anchor="middle" font-size="13" fill="#6b7683">错过补偿四档对照（每小时一次，宕机 3 小时）</text>
+</svg>
+<figcaption><b>图 3</b> · 错过补偿四档的时间轴对照。补 1 次与补 3 次差 3 倍数据完整性。</figcaption>
+</figure>
+
+<div class="box green">
+  <div class="h">算一笔账：怎么选</div>
+  <p>每小时一次的对账任务，宕机 3 小时：<strong>补 N 次</strong>（FireAndProceed）→ 跑 3 次对账，每次都对同一段数据 → <strong>重复对账没问题</strong>（对账幂等）；<strong>补一次</strong>（FireNow）→ 只跑 1 次，但漏掉了 2 个小时窗口的数据 → <strong>必须自己在代码里按时间窗补算</strong>；<strong>不补</strong>（DoNothing）→ 漏 3 小时数据 → <strong>必须有兜底对账</strong>（参见第 34 期）。</p>
+</div>
+
+<div class="box blue">
+  <div class="h">回答分层</div>
+  <p>不及格不知道 misfire；及格知道有补偿；良好能说四档差别；优秀能算"我这个任务该用哪档"并给出理由。</p>
+</div>
+
+<!-- ============ L3 ============ -->
+<h2><span class="n">L3</span> 调度器高可用与选主：DB 行锁 / 分布式锁 / 选主</h2>
+<p class="lead">单机调度器没这个问题，多机就有"谁来触发"的问题。三种做法。</p>
+
+<table>
+<thead><tr><th>做法</th><th>机制</th><th>优点</th><th>代价</th></tr></thead>
+<tbody>
+<tr><td><strong>DB 行锁</strong></td><td><code>SELECT ... FOR UPDATE</code> 抢任务行</td><td>无新组件</td><td>每次触发 2 次行锁、5ms 等待 → 10 TPS 的 DB 压力</td></tr>
+<tr><td><strong>分布式锁</strong></td><td>Redis <code>SETNX</code> + ZK/etcd</td><td>快、可设 TTL</td><td>锁与业务不一致（见 L4 脑裂）</td></tr>
+<tr><td><strong>选主</strong></td><td>ZK 临时节点 / etcd lease + campaign</td><td>语义清晰</td><td>引入协调服务依赖</td></tr>
+</tbody>
+</table>
+
+<pre data-lang="SQL"><code><span class="c">-- Quartz JDBC JobStore：每次触发前</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> QRTZ_LOCKS <span class="k">WHERE</span> LOCK_NAME = <span class="s">'TRIGGER_ACCESS'</span> <span class="k">FOR UPDATE</span>;
+<span class="c">-- 拿到行锁的节点执行触发；其他节点阻塞等待</span></code></pre>
+
+<figure>
+<svg viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="调度器选主三种做法">
+  <!-- 三列 -->
+  <!-- 列1: DB 行锁 -->
+  <rect x="30" y="50" width="260" height="220" rx="10" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+  <text x="160" y="82" text-anchor="middle" font-size="16" font-weight="800" fill="#1a5fb4">DB 行锁</text>
+  <rect x="55" y="105" width="210" height="40" rx="6" fill="#ffffff" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="160" y="130" text-anchor="middle" font-size="12.5" fill="#3d454e">SELECT FOR UPDATE</text>
+  <polygon points="160,150 160,175" stroke="#1a5fb4" stroke-width="2" fill="none"/>
+  <polygon points="155,170 165,170 160,182" fill="#1a5fb4"/>
+  <rect x="55" y="185" width="210" height="40" rx="6" fill="#ffffff" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="160" y="210" text-anchor="middle" font-size="12.5" fill="#3d454e">拿到锁的节点触发</text>
+  <text x="160" y="255" text-anchor="middle" font-size="11" fill="#c62828">代价：每次 2 行锁</text>
+
+  <!-- 列2: 分布式锁 -->
+  <rect x="320" y="50" width="260" height="220" rx="10" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="450" y="82" text-anchor="middle" font-size="16" font-weight="800" fill="#9a6400">分布式锁</text>
+  <rect x="345" y="105" width="210" height="40" rx="6" fill="#ffffff" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="450" y="130" text-anchor="middle" font-size="12.5" fill="#3d454e">Redis SETNX + TTL</text>
+  <polygon points="450,150 450,175" stroke="#9a6400" stroke-width="2" fill="none"/>
+  <polygon points="445,170 455,170 450,182" fill="#9a6400"/>
+  <rect x="345" y="185" width="210" height="40" rx="6" fill="#ffffff" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="450" y="210" text-anchor="middle" font-size="12.5" fill="#3d454e">锁与业务不一致</text>
+  <text x="450" y="255" text-anchor="middle" font-size="11" fill="#c62828">代价：脑裂风险</text>
+
+  <!-- 列3: 选主 -->
+  <rect x="610" y="50" width="260" height="220" rx="10" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="740" y="82" text-anchor="middle" font-size="16" font-weight="800" fill="#1e7d3c">选主</text>
+  <rect x="635" y="105" width="210" height="40" rx="6" fill="#ffffff" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="740" y="130" text-anchor="middle" font-size="12.5" fill="#3d454e">ZK 临时节点 / etcd lease</text>
+  <polygon points="740,150 740,175" stroke="#1e7d3c" stroke-width="2" fill="none"/>
+  <polygon points="735,170 745,170 740,182" fill="#1e7d3c"/>
+  <rect x="635" y="185" width="210" height="40" rx="6" fill="#ffffff" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="740" y="210" text-anchor="middle" font-size="12.5" fill="#3d454e">最小序号 = leader</text>
+  <text x="740" y="255" text-anchor="middle" font-size="11" fill="#c62828">代价：引协调服务</text>
+
+  <!-- 标题 -->
+  <text x="450" y="25" text-anchor="middle" font-size="13" fill="#6b7683">调度器高可用的三种做法</text>
+</svg>
+<figcaption><b>图 4</b> · 调度器选主三种做法：DB 行锁 / 分布式锁 / 选主，各自代价不同。</figcaption>
+</figure>
+
+<pre data-lang="Shell"><code><span class="c"># ZK 选主（ElasticJob 用）</span>
+/scheduler/leader/candidate-0001  <span class="c"># 临时顺序节点</span>
+/scheduler/leader/candidate-0002
+<span class="c"># 最小序号 = leader；leader 宕机 → 临时节点消失 → 次小自动升主</span>
+
+<span class="c"># etcd lease 选主</span>
+campaign(key=<span class="s">"/scheduler/leader"</span>, lease=<span class="num">10s</span>)  <span class="c"># 拿到租约 = leader</span>
+<span class="c"># 每 3s KeepAlive 一次；租约到期 → 其他节点可抢</span></code></pre>
+
+<div class="box red">
+  <div class="h">关键推导：lease 必须小于调度间隔</div>
+  <p>否则 leader 死了 10s，下一个调度点在 60s 后，新 leader 来不及接手 → 错过一次（L2 的补偿策略兜底）。<strong>lease 10s &lt; 调度间隔 60s</strong> 一定能在下一次调度前完成切换。</p>
+</div>
+
+<!-- ============ L4 ============ -->
+<h2><span class="n">L4</span> 调度脑裂三形态</h2>
+<p class="lead">"高可用"做错的代价是<strong>重复触发</strong>，比不触发更贵（钱类任务会资损）。</p>
+
+<figure>
+<svg viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="脑裂三形态">
+  <!-- 三行 -->
+  <!-- 形态1 -->
+  <rect x="30" y="50" width="840" height="80" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <rect x="30" y="50" width="6" height="80" fill="#c62828"/>
+  <text x="55" y="80" font-size="14" font-weight="800" fill="#c62828">形态 1 · 双主</text>
+  <text x="55" y="105" font-size="12" fill="#3d454e">两个调度器都认为自己是 leader</text>
+  <text x="320" y="80" font-size="12" fill="#3d454e">触发：lease 假过期 / 网络分区</text>
+  <text x="320" y="105" font-size="12" fill="#3d454e">后果：<tspan font-weight="700" fill="#c62828">每个任务触发 2 次</tspan></text>
+  <text x="650" y="80" font-size="12" fill="#3d454e">防御：触发前重查 leader</text>
+  <text x="650" y="105" font-size="12" fill="#1e7d3c">状态：可防</text>
+
+  <!-- 形态2 -->
+  <rect x="30" y="145" width="840" height="80" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <rect x="30" y="145" width="6" height="80" fill="#9a6400"/>
+  <text x="55" y="175" font-size="14" font-weight="800" fill="#9a6400">形态 2 · 重复触发</text>
+  <text x="55" y="200" font-size="12" fill="#3d454e">主从切换瞬间，已触发未标记的任务再触发</text>
+  <text x="320" y="175" font-size="12" fill="#3d454e">触发：触发-标记时间窗</text>
+  <text x="320" y="200" font-size="12" fill="#3d454e">后果：<tspan font-weight="700" fill="#9a6400">至少一次语义</tspan></text>
+  <text x="650" y="175" font-size="12" fill="#3d454e">防御：执行意图唯一键</text>
+  <text x="650" y="200" font-size="12" fill="#1e7d3c">状态：必须幂等</text>
+
+  <!-- 形态3 -->
+  <rect x="30" y="240" width="840" height="80" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <rect x="30" y="240" width="6" height="80" fill="#1a5fb4"/>
+  <text x="55" y="270" font-size="14" font-weight="800" fill="#1a5fb4">形态 3 · 时钟漂移</text>
+  <text x="55" y="295" font-size="12" fill="#3d454e">NTP 不同步，cron 边界差 1-2 秒</text>
+  <text x="320" y="270" font-size="12" fill="#3d454e">触发：容器时区不一致 + NTP 未对齐</text>
+  <text x="320" y="295" font-size="12" fill="#3d454e">后果：<tspan font-weight="700" fill="#1a5fb4">边界各跑各的</tspan></text>
+  <text x="650" y="270" font-size="12" fill="#3d454e">防御：chrony + 业务时间窗</text>
+  <text x="650" y="295" font-size="12" fill="#1e7d3c">状态：可防</text>
+
+  <!-- 标题 -->
+  <text x="450" y="25" text-anchor="middle" font-size="13" fill="#6b7683">调度脑裂三形态对照</text>
+</svg>
+<figcaption><b>图 5</b> · 调度脑裂三形态：双主 / 重复触发 / 时钟漂移。三者防御手段不同。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>形态</th><th>触发条件</th><th>后果</th><th>防御</th></tr></thead>
+<tbody>
+<tr><td>双主</td><td>网络分区 / lease 假过期</td><td>全量重复</td><td>触发前重查 leader</td></tr>
+<tr><td>重复触发</td><td>触发-标记时间窗</td><td>单点重复</td><td>执行意图唯一键</td></tr>
+<tr><td>时钟漂移</td><td>NTP / 时区</td><td>边界重复</td><td>业务时间窗</td></tr>
+</tbody>
+</table>
+
+<div class="box blue">
+  <div class="h">回答分层</div>
+  <p>不及格不知道脑裂；及格能说双主；良好能说三种形态；优秀能给防御组合（lease &lt; interval + 唯一意图 + 业务时间窗）。</p>
+</div>
+
+<!-- ============ L5 ============ -->
+<h2><span class="n">L5</span> 分片任务与 rebalance：扩缩容瞬间是重灾区</h2>
+<p class="lead">广播任务（每台都跑）和分片任务（拆开跑）是两回事。</p>
+
+<table>
+<thead><tr><th>模式</th><th>语义</th><th>例子</th></tr></thead>
+<tbody>
+<tr><td><strong>广播</strong></td><td>每个节点都跑一次</td><td>本地缓存刷新、JVM 内指标上报</td></tr>
+<tr><td><strong>分片</strong></td><td>N 个分片拆给 M 个节点</td><td>千万行对账、分库分表批处理</td></tr>
+</tbody>
+</table>
+
+<pre data-lang="YAML"><code><span class="c"># 分片参数三件套</span>
+shardingTotalCount: <span class="num">10</span>          <span class="c"># 总分片数</span>
+shardingItem: <span class="num">3</span>                 <span class="c"># 当前节点的分片号（运行时注入）</span>
+shardingItemParameters: <span class="s">"0=A,1=B,2=C,..."</span>  <span class="c"># 分片参数（可选）</span></code></pre>
+
+<figure>
+<svg viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="rebalance 时序">
+  <!-- 时间轴 -->
+  <line x1="120" y1="40" x2="120" y2="290" stroke="#3d454e" stroke-width="2"/>
+  <text x="90" y="45" text-anchor="end" font-size="11" fill="#6b7683">时间</text>
+
+  <!-- T0 -->
+  <circle cx="120" cy="75" r="8" fill="#1a5fb4"/>
+  <text x="90" y="80" text-anchor="end" font-size="11.5" fill="#3d454e">T0</text>
+  <rect x="145" y="55" width="240" height="40" rx="6" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="265" y="80" text-anchor="middle" font-size="12" fill="#3d454e">节点 1-5 持有分片 0-9</text>
+
+  <!-- T1 -->
+  <circle cx="120" cy="125" r="8" fill="#9a6400"/>
+  <text x="90" y="130" text-anchor="end" font-size="11.5" fill="#3d454e">T1</text>
+  <rect x="145" y="105" width="240" height="40" rx="6" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="265" y="130" text-anchor="middle" font-size="12" fill="#3d454e">节点 6 上线 → 触发 reshard</text>
+
+  <!-- T2 -->
+  <circle cx="120" cy="175" r="8" fill="#1e7d3c"/>
+  <text x="90" y="180" text-anchor="end" font-size="11.5" fill="#3d454e">T2</text>
+  <rect x="145" y="155" width="240" height="40" rx="6" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="265" y="180" text-anchor="middle" font-size="12" fill="#3d454e">节点 1 释放分片 5-6，节点 6 接管</text>
+
+  <!-- T3 危险 -->
+  <circle cx="120" cy="225" r="8" fill="#c62828"/>
+  <text x="90" y="230" text-anchor="end" font-size="11.5" fill="#c62828" font-weight="700">T3</text>
+  <rect x="145" y="205" width="240" height="40" rx="6" fill="#fdeceb" stroke="#c62828" stroke-width="2"/>
+  <text x="265" y="230" text-anchor="middle" font-size="12" fill="#c62828" font-weight="700">旧任务未完 + 新任务启动 = 并发</text>
+
+  <!-- T4 -->
+  <circle cx="120" cy="275" r="8" fill="#3d454e"/>
+  <text x="90" y="280" text-anchor="end" font-size="11.5" fill="#3d454e">T4</text>
+  <rect x="145" y="255" width="240" height="40" rx="6" fill="#eef2f6" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="265" y="280" text-anchor="middle" font-size="12" fill="#3d454e">旧任务跑完或被中断；新任务开始</text>
+
+  <!-- 三道防线 -->
+  <rect x="500" y="55" width="370" height="240" rx="10" fill="#ffffff" stroke="#c62828" stroke-width="2"/>
+  <text x="685" y="85" text-anchor="middle" font-size="15" font-weight="800" fill="#c62828">T3 三道防线</text>
+  <rect x="525" y="105" width="320" height="45" rx="6" fill="#fdeceb"/>
+  <text x="540" y="132" font-size="12.5" fill="#3d454e"><tspan font-weight="700">1. 幂等键</tspan>：分片号+数据主键+业务日期</text>
+  <rect x="525" y="160" width="320" height="45" rx="6" fill="#fdeceb"/>
+  <text x="540" y="187" font-size="12.5" fill="#3d454e"><tspan font-weight="700">2. 租约续期</tspan>：10s 一次，过期自动放弃</text>
+  <rect x="525" y="215" width="320" height="45" rx="6" fill="#fdeceb"/>
+  <text x="540" y="242" font-size="12.5" fill="#3d454e"><tspan font-weight="700">3. 状态机</tspan>：抢占式 UPDATE WHERE pending</text>
+
+  <!-- 标题 -->
+  <text x="450" y="25" text-anchor="middle" font-size="13" fill="#6b7683">rebalance 时序：T3 是重灾区</text>
+</svg>
+<figcaption><b>图 6</b> · 分片任务 rebalance 时序，T3 是重灾区：旧任务未结束，新节点已接管。</figcaption>
+</figure>
+
+<div class="box red">
+  <div class="h">账：rebalance 瞬间的重复倍数</div>
+  <p>10 台 × 100 万行 → 每台 10 万行；扩到 20 台 → 每台 5 万行。<strong>但 rebalance 瞬间</strong>，最坏 2 台都认为自己有分片 0-4 → <strong>同一段数据被处理 2 次</strong>。reshard 不会"等旧任务跑完"。</p>
+</div>
+
+<div class="box blue">
+  <div class="h">回答分层</div>
+  <p>不及格不知道分片；及格能说广播 vs 分片；良好能说 rebalance 并发；优秀能给三道防线并算出并发倍数。</p>
+</div>
+
+<!-- ============ L6 ============ -->
+<h2><span class="n">L6</span> 幂等键与失败转移五步</h2>
+<p class="lead">failover 的五步，每一步都可能引入重复。</p>
+
+<figure>
+<svg viewBox="0 0 900 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="failover 五步">
+  <!-- 五步 -->
+  <rect x="30" y="80" width="140" height="60" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+  <text x="100" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="#1a5fb4">1 心跳检测</text>
+  <text x="100" y="125" text-anchor="middle" font-size="11" fill="#3d454e">30s 一次</text>
+
+  <polygon points="175,110 195,110 195,104 210,110 195,116 195,110 175,110" fill="#3d454e"/>
+
+  <rect x="215" y="80" width="140" height="60" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+  <text x="285" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="#1a5fb4">2 摘除节点</text>
+  <text x="285" y="125" text-anchor="middle" font-size="11" fill="#3d454e">注册表移除</text>
+
+  <polygon points="360,110 380,110 380,104 395,110 380,116 380,110 360,110" fill="#3d454e"/>
+
+  <rect x="400" y="80" width="140" height="60" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="470" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="#9a6400">3 重新路由</text>
+  <text x="470" y="125" text-anchor="middle" font-size="11" fill="#3d454e">路由策略选新节点</text>
+
+  <polygon points="545,110 565,110 565,104 580,110 565,116 565,110 545,110" fill="#3d454e"/>
+
+  <rect x="585" y="80" width="140" height="60" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="655" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="#9a6400">4 重试</text>
+  <text x="655" y="125" text-anchor="middle" font-size="11" fill="#3d454e">指数退避 + 抖动</text>
+
+  <polygon points="730,110 750,110 750,104 765,110 750,116 750,110 730,110" fill="#3d454e"/>
+
+  <rect x="770" y="80" width="100" height="60" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="2"/>
+  <text x="820" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="#c62828">5 补偿</text>
+  <text x="820" y="125" text-anchor="middle" font-size="11" fill="#3d454e">人工兜底</text>
+
+  <!-- 风险标注 -->
+  <text x="450" y="185" text-anchor="middle" font-size="12" fill="#c62828">↑ 每一步都可能引入重复，靠幂等键兜住</text>
+
+  <!-- 标题 -->
+  <text x="450" y="35" text-anchor="middle" font-size="13" fill="#6b7683">failover 五步流程</text>
+  <text x="450" y="55" text-anchor="middle" font-size="11" fill="#6b7683">故障切换窗口 = 心跳判死时间（xxl-job 90s / ElasticJob 60s）</text>
+</svg>
+<figcaption><b>图 7</b> · failover 五步：每一步都可能引入重复，幂等键是唯一保证。</figcaption>
+</figure>
+
+<h3>幂等键四要素</h3>
+<table>
+<thead><tr><th>要素</th><th>作用</th><th>例子</th></tr></thead>
+<tbody>
+<tr><td>任务 ID</td><td>区分哪个任务</td><td><code>daily-settle</code></td></tr>
+<tr><td>业务键</td><td>区分同一任务的不同数据</td><td><code>order_id=12345</code></td></tr>
+<tr><td>执行窗口</td><td>区分同一任务的不同时间</td><td><code>biz_date=2026-11-20</code></td></tr>
+<tr><td>分片号</td><td>区分同任务不同分片</td><td><code>sharding_item=3</code></td></tr>
+</tbody>
+</table>
+
+<pre data-lang="SQL"><code><span class="c">-- 幂等表：唯一键 = (task_id, biz_key, biz_date, sharding_item)</span>
+<span class="k">INSERT INTO</span> task_idempotent
+  (task_id, biz_key, biz_date, sharding_item, status, created_at)
+<span class="k">VALUES</span>
+  (<span class="s">'daily-settle'</span>, <span class="s">'12345'</span>, <span class="s">'2026-11-20'</span>, <span class="num">3</span>, <span class="s">'processing'</span>, NOW());
+<span class="c">-- 唯一索引冲突 = 已在处理 → 跳过</span></code></pre>
+
+<h3>重试与退避</h3>
+<ul>
+  <li>固定退避：5s、5s、5s（简单，但故障时风暴）。</li>
+  <li>指数退避：5s、10s、20s、40s（推荐）。</li>
+  <li>抖动退避：在指数上加 ±30% 随机（参见第 30 期，6.7× 收益）。</li>
+  <li><strong>重试上限</strong>：5 次是常用上限；超过 5 次失败率 &lt; 10⁻³，重试收益趋零。</li>
+</ul>
+
+<h3>四类幂等方案的边界</h3>
+<table>
+<thead><tr><th>方案</th><th>强度</th><th>适用</th><th>不适用</th></tr></thead>
+<tbody>
+<tr><td>唯一索引</td><td>强</td><td>DB 写入</td><td>非 DB 副作用（发短信）</td></tr>
+<tr><td>Token</td><td>强</td><td>接口防重</td><td>后台任务无 Token</td></tr>
+<tr><td>状态机</td><td>中</td><td>有状态流转</td><td>无状态批处理</td></tr>
+<tr><td>分布式锁</td><td>弱</td><td>临界区</td><td>长任务（锁过期）</td></tr>
+</tbody>
+</table>
+
+<div class="box blue">
+  <div class="h">回答分层</div>
+  <p>不及格只说"加锁"；及格能说幂等表；良好能说四要素与退避；优秀能给方案边界并算重试收益衰减。</p>
+</div>
+
+<!-- ============ L7 ============ -->
+<h2><span class="n">L7</span> xxl-job 架构解剖</h2>
+<p class="lead"><strong>两大角色</strong>：调度中心（admin）+ 执行器（executor），通过注册表解耦。</p>
+
+<figure>
+<svg viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="xxl-job 架构">
+  <!-- 调度中心 -->
+  <rect x="80" y="60" width="240" height="80" rx="10" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+  <text x="200" y="95" text-anchor="middle" font-size="16" font-weight="800" fill="#1a5fb4">调度中心</text>
+  <text x="200" y="118" text-anchor="middle" font-size="11.5" fill="#3d454e">admin（触发/路由/日志）</text>
+
+  <!-- 注册表 -->
+  <rect x="330" y="200" width="240" height="60" rx="10" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="450" y="228" text-anchor="middle" font-size="14" font-weight="800" fill="#9a6400">注册表 registry</text>
+  <text x="450" y="248" text-anchor="middle" font-size="11" fill="#3d454e">xxl_job_registry 表</text>
+
+  <!-- 执行器 -->
+  <rect x="620" y="40" width="200" height="50" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="720" y="70" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">执行器 1</text>
+  <rect x="620" y="100" width="200" height="50" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="720" y="130" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">执行器 2</text>
+  <rect x="620" y="160" width="200" height="50" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="720" y="190" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">执行器 N</text>
+
+  <!-- 箭头：调度中心 → 执行器（HTTP 触发） -->
+  <line x1="325" y1="100" x2="615" y2="100" stroke="#1a5fb4" stroke-width="2"/>
+  <polygon points="610,95 610,105 625,100" fill="#1a5fb4"/>
+  <text x="470" y="92" text-anchor="middle" font-size="11" fill="#1a5fb4">HTTP 触发</text>
+
+  <!-- 箭头：执行器 → 注册表（30s 心跳） -->
+  <line x1="700" y1="215" x2="575" y2="225" stroke="#9a6400" stroke-width="2"/>
+  <polygon points="580,218 580,232 565,225" fill="#9a6400"/>
+  <text x="640" y="245" text-anchor="middle" font-size="11" fill="#9a6400">30s 心跳上报</text>
+
+  <!-- 箭头：注册表 → 调度中心 -->
+  <line x1="365" y1="200" x2="220" y2="145" stroke="#3d454e" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <polygon points="225,148 232,157 218,153" fill="#3d454e"/>
+  <text x="280" y="195" text-anchor="middle" font-size="11" fill="#3d454e">90s 判死下线</text>
+
+  <!-- 关键数字 -->
+  <rect x="80" y="180" width="240" height="80" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="200" y="208" text-anchor="middle" font-size="12.5" font-weight="700" fill="#c62828">故障切换窗口 = 90s</text>
+  <text x="200" y="230" text-anchor="middle" font-size="11" fill="#3d454e">30s 心跳 × 3 次丢失</text>
+  <text x="200" y="250" text-anchor="middle" font-size="11" fill="#c62828">期间可能双触发</text>
+
+  <!-- 标题 -->
+  <text x="450" y="28" text-anchor="middle" font-size="13" fill="#6b7683">xxl-job 架构：调度中心 + 执行器 + 注册表</text>
+</svg>
+<figcaption><b>图 8</b> · xxl-job 架构：30s 心跳、90s 判死，故障切换窗口 90 秒内可能双触发。</figcaption>
+</figure>
+
+<h3>路由策略 7 种</h3>
+<table>
+<thead><tr><th>策略</th><th>行为</th><th>适用</th></tr></thead>
+<tbody>
+<tr><td>FIRST</td><td>第一个</td><td>单点任务</td></tr>
+<tr><td>LAST</td><td>最后一个</td><td>单点任务</td></tr>
+<tr><td>RANDOM</td><td>随机</td><td>无状态</td></tr>
+<tr><td>ROUND</td><td>轮询</td><td>无状态</td></tr>
+<tr><td>LEAST_BUSY</td><td>最不忙</td><td>负载敏感</td></tr>
+<tr><td>CONSISTENT_HASH</td><td>一致性哈希</td><td>需要亲和</td></tr>
+<tr><td>分片广播</td><td>全部节点</td><td>分片任务</td></tr>
+</tbody>
+</table>
+
+<h3>阻塞处理策略 3 种（任务超过调度间隔时）</h3>
+<ul>
+  <li><strong>单机串行</strong>：排队等上一个跑完（默认，可能堆积）。</li>
+  <li><strong>丢弃后续</strong>：跳过新触发（适合监控类）。</li>
+  <li><strong>覆盖早期</strong>：中断上一个，跑新的（适合实时同步）。</li>
+</ul>
+
+<!-- ============ L8 ============ -->
+<h2><span class="n">L8</span> ElasticJob 架构解剖</h2>
+<p class="lead">基于 <strong>ZK/etcd 注册中心</strong> 的分布式调度，强在<strong>分片语义</strong>与<strong>弹性扩缩</strong>。</p>
+
+<figure>
+<svg viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ElasticJob 架构">
+  <!-- ZK 注册中心 -->
+  <rect x="300" y="40" width="300" height="60" rx="10" fill="#f2ecfb" stroke="#6a3fa0" stroke-width="2"/>
+  <text x="450" y="68" text-anchor="middle" font-size="15" font-weight="800" fill="#6a3fa0">ZK / etcd 注册中心</text>
+  <text x="450" y="88" text-anchor="middle" font-size="11" fill="#3d454e">临时节点 / 租约</text>
+
+  <!-- 作业节点 -->
+  <rect x="60" y="160" width="180" height="60" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="150" y="188" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">作业节点 1</text>
+  <text x="150" y="208" text-anchor="middle" font-size="11" fill="#3d454e">分片 0, 3</text>
+
+  <rect x="260" y="160" width="180" height="60" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="350" y="188" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">作业节点 2</text>
+  <text x="350" y="208" text-anchor="middle" font-size="11" fill="#3d454e">分片 1, 4</text>
+
+  <rect x="460" y="160" width="180" height="60" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="550" y="188" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">作业节点 3</text>
+  <text x="550" y="208" text-anchor="middle" font-size="11" fill="#3d454e">分片 2, 5</text>
+
+  <rect x="660" y="160" width="180" height="60" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="750" y="188" text-anchor="middle" font-size="13" font-weight="700" fill="#1e7d3c">作业节点 N</text>
+  <text x="750" y="208" text-anchor="middle" font-size="11" fill="#3d454e">分片 ...</text>
+
+  <!-- 箭头：ZK → 节点 -->
+  <line x1="380" y1="105" x2="180" y2="155" stroke="#6a3fa0" stroke-width="1.5"/>
+  <polygon points="183,150 193,153 186,158" fill="#6a3fa0"/>
+  <line x1="420" y1="105" x2="340" y2="155" stroke="#6a3fa0" stroke-width="1.5"/>
+  <polygon points="343,150 353,153 346,158" fill="#6a3fa0"/>
+  <line x1="480" y1="105" x2="540" y2="155" stroke="#6a3fa0" stroke-width="1.5"/>
+  <polygon points="537,150 547,153 540,158" fill="#6a3fa0"/>
+  <line x1="520" y1="105" x2="740" y2="155" stroke="#6a3fa0" stroke-width="1.5"/>
+  <polygon points="737,150 747,153 740,158" fill="#6a3fa0"/>
+
+  <!-- 三种作业类型 -->
+  <rect x="120" y="255" width="200" height="50" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="220" y="278" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1a5fb4">SIMPLE</text>
+  <text x="220" y="296" text-anchor="middle" font-size="11" fill="#3d454e">一次触发一次执行</text>
+
+  <rect x="350" y="255" width="200" height="50" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="450" y="278" text-anchor="middle" font-size="12.5" font-weight="700" fill="#9a6400">DataFlow</text>
+  <text x="450" y="296" text-anchor="middle" font-size="11" fill="#3d454e">流式抓取-处理-确认</text>
+
+  <rect x="580" y="255" width="200" height="50" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="1.5"/>
+  <text x="680" y="278" text-anchor="middle" font-size="12.5" font-weight="700" fill="#c62828">Script</text>
+  <text x="680" y="296" text-anchor="middle" font-size="11" fill="#3d454e">调脚本</text>
+
+  <!-- 标题 -->
+  <text x="450" y="22" text-anchor="middle" font-size="13" fill="#6b7683">ElasticJob 架构：ZK 注册中心 + 分片作业</text>
+</svg>
+<figcaption><b>图 9</b> · ElasticJob 架构：ZK/etcd 注册中心，分片语义原生，弹性扩缩触发 reshard。</figcaption>
+</figure>
+
+<h3>分片语义</h3>
+<ul>
+  <li><code>shardingTotalCount</code>：总分片数（<strong>固定</strong>，扩缩容不改）。</li>
+  <li><code>shardingItem</code>：当前节点拿到的分片号（运行时根据注册节点数计算）。</li>
+  <li><strong>弹性</strong>：节点上线/下线 → ZK 临时节点变化 → 触发 reshard → 重算分片归属。</li>
+</ul>
+
+<h3>ZK session 超时</h3>
+<ul>
+  <li>默认 <strong>60s</strong>（<code>sessionTimeoutMilliseconds</code>）。</li>
+  <li>节点宕机 → 临时节点 60s 后消失 → 其他节点感知 → reshard。</li>
+  <li><strong>故障切换窗口 = 60s</strong>，比 xxl-job 的 90s 短。</li>
+</ul>
+
+<h3>与 xxl-job 的本质差异</h3>
+<table>
+<thead><tr><th>维度</th><th>xxl-job</th><th>ElasticJob</th></tr></thead>
+<tbody>
+<tr><td>协调</td><td>DB 注册表</td><td>ZK/etcd</td></tr>
+<tr><td>分片</td><td>有（广播式）</td><td>有（原生语义）</td></tr>
+<tr><td>管理界面</td><td>自带 admin UI</td><td>有（Lite UI）</td></tr>
+<tr><td>判死</td><td>90s</td><td>60s（ZK session）</td></tr>
+<tr><td>学习成本</td><td>低</td><td>中</td></tr>
+</tbody>
+</table>
+
+<!-- ============ L9 ============ -->
+<h2><span class="n">L9</span> 选型矩阵：Quartz / xxl-job / ElasticJob / Spring / K8s</h2>
+
+<table>
+<thead><tr><th>维度</th><th>Quartz</th><th>xxl-job</th><th>ElasticJob</th><th>Spring @Scheduled</th><th>K8s CronJob</th></tr></thead>
+<tbody>
+<tr><td>部署形态</td><td>嵌入</td><td>独立中心</td><td>嵌入 + ZK</td><td>嵌入</td><td>独立</td></tr>
+<tr><td>分片</td><td>❌</td><td>✅</td><td>✅（原生）</td><td>❌</td><td>❌</td></tr>
+<tr><td>管理界面</td><td>❌</td><td>✅</td><td>✅（Lite）</td><td>❌</td><td>kubectl</td></tr>
+<tr><td>错过补偿</td><td>4 档</td><td>1 档</td><td>2 档</td><td>❌</td><td>❌（K8s 1.27+ 有 startingDeadlineSeconds）</td></tr>
+<tr><td>选主</td><td>DB 行锁</td><td>DB 锁</td><td>ZK 选主</td><td>❌（单机）</td><td>K8s 调度器</td></tr>
+<tr><td>阻塞策略</td><td>自己写</td><td>3 种</td><td>3 种</td><td>❌（跳过）</td><td>❌（每次新 Pod）</td></tr>
+<tr><td>学习成本</td><td>中</td><td>低</td><td>高</td><td>极低</td><td>低</td></tr>
+<tr><td>适用规模</td><td>中小</td><td>中大</td><td>大（分片）</td><td>单机</td><td>云原生</td></tr>
+</tbody>
+</table>
+
+<div class="box green">
+  <div class="h">选型决策树</div>
+  <p>单机、无分片、不想引组件 → <code>@Scheduled</code>（但<strong>自己补 misfire 与单线程坑</strong>）。需要界面、要分片、要路由策略 → xxl-job。超大分片数、已有 ZK/etcd、要弹性扩缩 → ElasticJob。已在 K8s、任务短平快、能容忍单次失败 → K8s CronJob。老项目、Quartz 已在用 → 留着，但<strong>必须显式配 misfire</strong>。</p>
+</div>
+
+<div class="box red">
+  <div class="h">最容易被追问的差异</div>
+  <p>Spring <code>@Scheduled</code> <strong>没有 misfire</strong>、<strong>没有分片</strong>、<strong>默认单线程</strong>。三句话就能区分"背过"和"用过"。</p>
+</div>
+
+<!-- ============ L10 ============ -->
+<h2><span class="n">L10</span> 与分布式事务的接缝</h2>
+<p class="lead">定时任务不是孤岛，它与本地消息表、对账、幂等天然耦合（参见第 18 / 34 期）。</p>
+
+<div class="grid3">
+  <div class="card b">
+    <div class="t">接缝 1 · 扫表</div>
+    <div class="d">本地消息表<b>定时扫表</b>（第 17/34 期）：每 5s 扫 pending → 发送 → 标记 sent。扫表就是定时任务，必须有 misfire 兜底。</div>
+  </div>
+  <div class="card a">
+    <div class="t">接缝 2 · 对账</div>
+    <div class="d"><b>对账任务</b>（第 34 期）：每天 2:00 跑一次对账 → 错过就必须补（用 FireNow 或人工触发）。</div>
+  </div>
+  <div class="card g">
+    <div class="t">接缝 3 · 幂等</div>
+    <div class="d"><b>幂等键设计</b>（第 18 期）：定时任务的幂等键必须含 biz_date，否则重跑时会误判"已处理"。</div>
+  </div>
+</div>
+
+<figure>
+<svg viewBox="0 0 900 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="定时任务与本地消息表链路">
+  <!-- 五步链路 -->
+  <rect x="30" y="80" width="150" height="70" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="2"/>
+  <text x="105" y="110" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1a5fb4">调度器 2:00</text>
+  <text x="105" y="132" text-anchor="middle" font-size="11" fill="#3d454e">触发</text>
+
+  <polygon points="185,115 205,115 205,109 220,115 205,121 205,115 185,115" fill="#3d454e"/>
+
+  <rect x="225" y="80" width="150" height="70" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="2"/>
+  <text x="300" y="110" text-anchor="middle" font-size="12.5" font-weight="700" fill="#9a6400">扫消息表</text>
+  <text x="300" y="132" text-anchor="middle" font-size="11" fill="#3d454e">pending</text>
+
+  <polygon points="380,115 400,115 400,109 415,115 400,121 400,115 380,115" fill="#3d454e"/>
+
+  <rect x="420" y="80" width="150" height="70" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="2"/>
+  <text x="495" y="110" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e7d3c">发消息/调下游</text>
+  <text x="495" y="132" text-anchor="middle" font-size="11" fill="#3d454e">重试 5 次退避</text>
+
+  <polygon points="575,115 595,115 595,109 610,115 595,121 595,115 575,115" fill="#3d454e"/>
+
+  <rect x="615" y="80" width="150" height="70" rx="8" fill="#f2ecfb" stroke="#6a3fa0" stroke-width="2"/>
+  <text x="690" y="110" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6a3fa0">标记 sent</text>
+  <text x="690" y="132" text-anchor="middle" font-size="11" fill="#3d454e">写幂等表</text>
+
+  <polygon points="770,115 790,115 790,109 805,115 790,121 790,115 770,115" fill="#3d454e"/>
+
+  <rect x="810" y="80" width="60" height="70" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="2"/>
+  <text x="840" y="110" text-anchor="middle" font-size="11" font-weight="700" fill="#c62828">对账</text>
+  <text x="840" y="132" text-anchor="middle" font-size="10" fill="#3d454e">23:00</text>
+
+  <!-- 幂等键说明 -->
+  <rect x="120" y="180" width="660" height="70" rx="10" fill="#ffffff" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="450" y="210" text-anchor="middle" font-size="13" font-weight="700" fill="#1a5fb4">幂等键 = task_id + biz_key + biz_date + sharding_item</text>
+  <text x="450" y="235" text-anchor="middle" font-size="11.5" fill="#3d454e">这是这条链路不重不漏的唯一保证</text>
+
+  <!-- 标题 -->
+  <text x="450" y="35" text-anchor="middle" font-size="13" fill="#6b7683">定时任务与本地消息表的完整链路</text>
+</svg>
+<figcaption><b>图 10</b> · 定时任务与本地消息表的接缝：扫表 → 发送 → 标记 → 对账兜底。</figcaption>
+</figure>
+
+<!-- ============ L11 ============ -->
+<h2><span class="n">L11</span> 生产七坑</h2>
+
+<div class="grid2">
+  <div class="card r">
+    <div class="t">坑 1 · 时区坑</div>
+    <div class="d">容器 UTC vs 宿主 CST，<code>@Scheduled(cron="0 0 2 * * ?")</code> 在 UTC 容器里是"北京 10 点"。<b>显式传 TimeZone</b>。</div>
+  </div>
+  <div class="card r">
+    <div class="t">坑 2 · DST 坑</div>
+    <div class="d">跨时区部署必踩；<code>0 30 2 * * ?</code> 在春季那天不触发、秋季那天触发两次。</div>
+  </div>
+  <div class="card a">
+    <div class="t">坑 3 · 单线程坑</div>
+    <div class="d"><code>@Scheduled</code> 默认单线程，前一个没跑完后一个<b>直接跳过</b>。<code>@Async</code> + 自定义 TaskScheduler 才能并发。</div>
+  </div>
+  <div class="card a">
+    <div class="t">坑 4 · 错过坑</div>
+    <div class="d">宕机 3 小时，补偿逻辑没写 → 数据缺口。<b>上线前问一句"宕机后会发生什么"</b>。</div>
+  </div>
+  <div class="card r">
+    <div class="t">坑 5 · 脑裂坑</div>
+    <div class="d">双主重复触发发券 → 资损。<b>lease &lt; interval + 执行意图唯一键</b>。</div>
+  </div>
+  <div class="card b">
+    <div class="t">坑 6 · 时钟坑</div>
+    <div class="d">NTP 漂移 1 秒 → cron 边界错位 → 各跑各的。<b>chrony 强制同步 + 业务时间窗</b>。</div>
+  </div>
+  <div class="card g">
+    <div class="t">坑 7 · 日志坑</div>
+    <div class="d">定时任务日志被 logrotate 切掉 → 无法追溯"那次跑没跑"。<b>调度日志与执行日志分开存，调度日志至少留 30 天</b>。</div>
+  </div>
+</div>
+
+<!-- ============ L12 ============ -->
+<h2><span class="n">L12</span> 数字速查</h2>
+
+<table>
+<thead><tr><th>数</th><th>含义</th><th>出处</th></tr></thead>
+<tbody>
+<tr><td><strong>30s</strong></td><td>xxl-job 心跳间隔</td><td>xxl-job 注册机制</td></tr>
+<tr><td><strong>90s</strong></td><td>xxl-job 判死（3 次）</td><td>xxl-job 注册机制</td></tr>
+<tr><td><strong>60s</strong></td><td>ElasticJob ZK session 超时</td><td>ElasticJob 默认</td></tr>
+<tr><td><strong>0ms</strong></td><td>Quartz misfireThreshold 默认</td><td>Quartz JDBC JobStore</td></tr>
+<tr><td><strong>2 次</strong></td><td>DST 每年切换次数</td><td>北美/欧洲</td></tr>
+<tr><td><strong>1s</strong></td><td>cron 最小粒度</td><td>多数框架</td></tr>
+<tr><td><strong>5 次</strong></td><td>重试收益衰减上限</td><td>第 30 期推导</td></tr>
+<tr><td><strong>6.7×</strong></td><td>抖动退避 vs 固定退避收益</td><td>第 30 期</td></tr>
+<tr><td><strong>4 档</strong></td><td>Quartz misfire 策略</td><td>L2</td></tr>
+<tr><td><strong>7 种</strong></td><td>xxl-job 路由策略</td><td>L7</td></tr>
+<tr><td><strong>3 种</strong></td><td>xxl-job 阻塞策略</td><td>L7</td></tr>
+<tr><td><strong>3 种</strong></td><td>ElasticJob 作业类型</td><td>L8</td></tr>
+<tr><td><strong>5 步</strong></td><td>failover 流程</td><td>L6</td></tr>
+<tr><td><strong>4 要素</strong></td><td>幂等键</td><td>L6</td></tr>
+</tbody>
+</table>
+
+<div class="box amber">
+  <div class="h">一行结论</div>
+  <p>调度类内容的说服力来自"切换窗口"和"补偿档位"两组数字，不是来自框架名字。背 5 个框架名不如算 1 个 90 秒窗口。</p>
+</div>
+
+<!-- ============ L13 ============ -->
+<h2><span class="n">L13</span> 高频问答 14 条</h2>
+
+<div class="qa"><div class="q">Spring @Scheduled 和 Quartz 的核心差异？</div><div class="a">单线程 vs 线程池；无 misfire vs 4 档；无分片 vs 配合 JDBC JobStore 多机；无管理界面 vs 有。三句话讲完，再补一句"生产上 Quartz 一定要显式配 misfireThreshold 与 TimeZone"。</div></div>
+<div class="qa"><div class="q">cron 的 ? 和 * 有什么区别？</div><div class="a">? 只能出现在 day-of-month 或 day-of-week，且二者必须有一个是 ?；* 是"每"。<code>0 0 0 * * MON</code> 非法，<code>0 0 0 ? * MON</code> 合法。</div></div>
+<div class="qa"><div class="q">DST 对 cron 的影响？</div><div class="a">Spring forward：2:30 不存在 → 不触发；Fall back：2:30 出现两次 → 触发两次。解法：挪时间 / misfire 兜底 / 用 UTC。</div></div>
+<div class="qa"><div class="q">misfireThreshold 是干什么的？</div><div class="a">判定"错过"的阈值。默认 0ms（任何错过都算），设 60s 则 1 分钟内的"晚"不算 misfire。业务上是"准点严格度"的旋钮。</div></div>
+<div class="qa"><div class="q">错过补偿四档怎么选？</div><div class="a">看任务幂等性与业务后果。幂等 + 漏跑有损 → 补全部；幂等 + 漏跑无损 → 补一次；非幂等 → 不补 + 人工兜底；严格审计 → IgnoreMisfires 全补。</div></div>
+<div class="qa"><div class="q">调度器高可用三种做法的差异？</div><div class="a">DB 行锁（简单、有 DB 压力）；分布式锁（快、有脑裂风险）；选主（语义清晰、引协调服务）。lease 必须 &lt; 调度间隔。</div></div>
+<div class="qa"><div class="q">调度脑裂的三种形态？</div><div class="a">双主（lease 假过期）、重复触发（触发-标记时间窗）、时钟漂移（NTP）。防御：触发前重查 leader + 执行意图唯一键 + 业务时间窗。</div></div>
+<div class="qa"><div class="q">分片任务的 rebalance 为什么会重复？</div><div class="a">reshard 不等旧任务跑完，旧节点的"分片 5"与新节点的"分片 5"并发。防御：幂等键 + 租约续期 + 状态机抢占。</div></div>
+<div class="qa"><div class="q">failover 五步是哪五步？</div><div class="a">心跳检测（30s）→ 摘除 → 重新路由 → 重试（指数退避 + 抖动）→ 补偿。每步都可能引入重复，靠幂等键兜住。</div></div>
+<div class="qa"><div class="q">幂等键四要素？</div><div class="a">任务 ID + 业务键 + 执行窗口（biz_date）+ 分片号。四要素组合唯一索引去重。</div></div>
+<div class="qa"><div class="q">xxl-job 的 30s/90s 是什么意思？</div><div class="a">执行器每 30s 心跳上报；调度中心 90s（3 次）没更新判死。<strong>故障切换窗口 = 90s</strong>，期间可能双触发。</div></div>
+<div class="qa"><div class="q">xxl-job 路由策略选哪个？</div><div class="a">无状态：ROUND/RANDOM；负载敏感：LEAST_BUSY；需要亲和：CONSISTENT_HASH；分片任务：分片广播。</div></div>
+<div class="qa"><div class="q">ElasticJob 和 xxl-job 怎么选？</div><div class="a">要界面、要简单、要路由策略 → xxl-job；要原生分片语义、已有 ZK、要弹性扩缩 → ElasticJob。</div></div>
+<div class="qa"><div class="q">定时任务怎么和本地消息表配合？</div><div class="a">扫表就是定时任务（每 5s 扫 pending），必须有 misfire 兜底 + 幂等键（task_id + biz_key + biz_date）+ 对账兜底（第 34 期）。</div></div>
+
+<!-- ============ L14 ============ -->
+<h2><span class="n">L14</span> 模拟面试 3 题（四档对照）</h2>
+
+<div class="mt">
+  <div class="qh"><span>题 1</span> cron 时区与 DST</div>
+  <p><strong>题目</strong>：你们的定时任务跑在 K8s 容器里，<code>@Scheduled(cron="0 0 2 * * ?")</code> 配的是每天 2 点对账。某天早上发现数据缺口 1 天，日志显示"任务没触发"。请排查并给出修复方案。</p>
+  <div class="lv l1"><span class="lb">不及格</span>说"看日志、看容器时区"。没有结构，也没有 DST 概念。</div>
+  <div class="lv l2"><span class="lb">及格</span>能定位到容器 UTC vs 业务 CST 的时区差（实际跑在北京 10 点），给出"显式传 TimeZone"或"改容器时区"。</div>
+  <div class="lv l3"><span class="lb">良好</span>再叠加 DST 排查（如果部署跨时区）；给出三层修复：① 显式时区；② misfire 兜底（FireNow）；③ 业务时间窗兜底（按 biz_date 扫缺口）。</div>
+  <div class="lv l4"><span class="lb">优秀</span>再算"任务该用哪档补偿"（对账任务幂等，漏跑有损 → 用 FireNow + 代码按时间窗补算），并给监控告警（"2:05 没看到执行记录就告警"）与"以后这类改动要过时区/DST checklist"。</div>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>题 2</span> 分片任务 rebalance 重复</div>
+  <p><strong>题目</strong>：你们用 ElasticJob 跑 10 个分片对账任务。某次扩容从 5 台加到 10 台，发现有一段数据被处理了两次。请解释原因并给出防御方案。</p>
+  <div class="lv l1"><span class="lb">不及格</span>说"加分布式锁"。没有 rebalance 概念。</div>
+  <div class="lv l2"><span class="lb">及格</span>能说出 rebalance 瞬间旧节点分片任务未结束、新节点已接管 → 并发；给"加分布式锁"或"加唯一索引"。</div>
+  <div class="lv l3"><span class="lb">良好</span>说清三道防线（幂等键 + 租约续期 + 状态机抢占）；算出"10 个分片 × 2 台 = 最坏 2 倍重复"；区分"分布式锁在长任务上会过期"。</div>
+  <div class="lv l4"><span class="lb">优秀</span>再给"业务上如何验证不重不漏"（对账兜底，参见第 34 期）；算"租约续期 10s vs 任务时长"的关系；给"扩容前先摘流量"的运维 SOP。</div>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>题 3</span> 调度脑裂与重复发券</div>
+  <p><strong>题目</strong>：你们的发券定时任务在某次发布后出现重复发券（同一批用户被发了 2 次），但监控显示"任务只跑了一次"。请排查根因并给防御方案。</p>
+  <div class="lv l1"><span class="lb">不及格</span>说"看日志"。没有"任务跑一次 ≠ 业务只发生一次"的概念。</div>
+  <div class="lv l2"><span class="lb">及格</span>能怀疑"调度器双主"或"failover 重试"；给"加唯一索引"。</div>
+  <div class="lv l3"><span class="lb">良好</span>说清三形态（双主/重复触发/时钟漂移）；给防御组合（lease &lt; interval + 执行意图唯一键 + 业务时间窗）；说"监控只看调度次数是不够的，要看业务副作用次数"。</div>
+  <div class="lv l4"><span class="lb">优秀</span>再算"监控盲点"（调度次数 = 1 但业务副作用 = 2 的可能路径）；给幂等表设计（task_id + biz_key + biz_date + sharding_item）；给发布 SOP（"调度任务上线前先停调度，等执行器摘完再发"）。</div>
+</div>
+
+<!-- ============ L15 ============ -->
+<h2><span class="n">L15</span> 36 期知识地图</h2>
+
+<figure>
+<svg viewBox="0 0 900 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="36 期知识地图">
+  <!-- 5 行板块 -->
+  <!-- 行1: Java 核心 -->
+  <rect x="30" y="50" width="840" height="46" rx="8" fill="#e8f0fb" stroke="#1a5fb4" stroke-width="1.5"/>
+  <text x="50" y="78" font-size="13" font-weight="800" fill="#1a5fb4">Java 核心</text>
+  <text x="180" y="78" font-size="11.5" fill="#3d454e">01 HashMap / 13 类加载 / 14 集合 / 23 泛型反射</text>
+
+  <!-- 行2: JVM -->
+  <rect x="30" y="102" width="840" height="46" rx="8" fill="#e9f5ec" stroke="#1e7d3c" stroke-width="1.5"/>
+  <text x="50" y="130" font-size="13" font-weight="800" fill="#1e7d3c">JVM</text>
+  <text x="180" y="130" font-size="11.5" fill="#3d454e">02 GC / 12 调优 / 21 内存泄漏 / 22 JIT / 32 容器</text>
+
+  <!-- 行3: 并发与中间件 -->
+  <rect x="30" y="154" width="840" height="46" rx="8" fill="#fdf4e3" stroke="#9a6400" stroke-width="1.5"/>
+  <text x="50" y="182" font-size="13" font-weight="800" fill="#9a6400">并发与中间件</text>
+  <text x="180" y="182" font-size="11.5" fill="#3d454e">03 锁 / 20 线程池 / 06 Redis / 07 MQ / 25 ES</text>
+
+  <!-- 行4: 微服务与治理 -->
+  <rect x="30" y="206" width="840" height="46" rx="8" fill="#f2ecfb" stroke="#6a3fa0" stroke-width="1.5"/>
+  <text x="50" y="234" font-size="13" font-weight="800" fill="#6a3fa0">微服务与治理</text>
+  <text x="180" y="234" font-size="11.5" fill="#3d454e">08 SpringCloud / 30 超时重试 / 31 连接池 / 35 限流</text>
+
+  <!-- 行5: 调度 36 -->
+  <rect x="30" y="258" width="840" height="46" rx="8" fill="#fdeceb" stroke="#c62828" stroke-width="2"/>
+  <text x="50" y="286" font-size="13" font-weight="800" fill="#c62828">调度（本期）</text>
+  <text x="180" y="286" font-size="11.5" fill="#3d454e">36 错过 / 重复 / 顺序三层账</text>
+
+  <!-- 行6: 其他 -->
+  <rect x="30" y="310" width="840" height="46" rx="8" fill="#eef2f6" stroke="#3d454e" stroke-width="1.5"/>
+  <text x="50" y="338" font-size="13" font-weight="800" fill="#3d454e">其他</text>
+  <text x="180" y="332" font-size="11" fill="#3d454e">09 排查 / 10 场景 / 11 模式 / 15 Boot / 16 分库 / 17 缓存 / 18 幂等 / 19 NIO / 24 MyBatis</text>
+  <text x="180" y="350" font-size="11" fill="#3d454e">26 Agent / 27 模块 / 28 可观测 / 29 一致 / 33 安全 / 34 对账</text>
+
+  <!-- 标题 -->
+  <text x="450" y="28" text-anchor="middle" font-size="13" fill="#6b7683">Java 面试深挖 36 期知识地图</text>
+</svg>
+<figcaption><b>图 11</b> · 36 期知识地图：本期"分布式任务调度"补上调度板块的拼图。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>板块</th><th>期号</th><th>一句话抓手</th></tr></thead>
+<tbody>
+<tr><td>Java 核心</td><td>01 / 13 / 14 / 23</td><td>HashMap 树化 / 类加载与新特性 / 集合深水区 / 泛型反射代理</td></tr>
+<tr><td>JVM</td><td>02 / 12 / 21 / 22 / 32</td><td>GC / 调优 / 内存泄漏 / JIT / 容器边界</td></tr>
+<tr><td>并发</td><td>03 / 20</td><td>锁升级 AQS / 线程池深水区</td></tr>
+<tr><td>Spring</td><td>04 / 15</td><td>容器与 Bean / 自动配置</td></tr>
+<tr><td>数据库</td><td>05 / 16 / 24</td><td>索引与事务 / 分库分表 / MyBatis</td></tr>
+<tr><td>缓存</td><td>06 / 17</td><td>Redis / 缓存一致性</td></tr>
+<tr><td>消息</td><td>07 / 18 / 34</td><td>MQ / 幂等 / 数据一致性对账</td></tr>
+<tr><td>微服务</td><td>08 / 30 / 31 / 35</td><td>SpringCloud / 超时重试 / 连接池 / 限流</td></tr>
+<tr><td>网络与 IO</td><td>19</td><td>NIO 与 Netty</td></tr>
+<tr><td>排查</td><td>09 / 21</td><td>线上排查 / 内存泄漏</td></tr>
+<tr><td>场景设计</td><td>10 / 16</td><td>秒杀 / 分库分表</td></tr>
+<tr><td>设计模式</td><td>11</td><td>八大模式与代码品味</td></tr>
+<tr><td>新特性</td><td>13 / 22</td><td>虚拟线程 / JIT</td></tr>
+<tr><td>字节码</td><td>26</td><td>Agent 与 ASM</td></tr>
+<tr><td>依赖与模块</td><td>27</td><td>classpath hell / JPMS</td></tr>
+<tr><td>搜索</td><td>25</td><td>Elasticsearch</td></tr>
+<tr><td>可观测</td><td>28</td><td>指标 / 链路 / 日志</td></tr>
+<tr><td>一致性</td><td>29 / 34</td><td>Raft / 对账</td></tr>
+<tr><td>安全</td><td>33</td><td>认证授权与会话</td></tr>
+<tr><td><strong>调度</strong></td><td><strong>36</strong></td><td><strong>错过 / 重复 / 顺序三层账</strong></td></tr>
+</tbody>
+</table>
+
+<div class="box purple">
+  <div class="h">36 期的接缝</div>
+  <p>与 <strong>18 期（幂等）</strong>：定时任务的幂等键是 failover 不重不漏的唯一保证。与 <strong>34 期（对账）</strong>：对账任务本身就是定时任务，misfire 兜底必须有。与 <strong>30 期（超时重试）</strong>：重试退避与抖动收益 6.7× 在 failover 里同样适用。与 <strong>20 期（线程池）</strong>：<code>@Scheduled</code> 默认单线程，等价于"线程池只有 1 个线程"。与 <strong>35 期（限流）</strong>：定时任务触发下游接口时限流是必备的。</p>
+</div>
+
+<div class="foot">
+  <p>Java 面试深挖系列 · 第 36 期 · 分布式任务调度与定时任务</p>
+  <p>本文所有数字均为公开事实或推导值，版本口径以官方文档为准。</p>
+</div>
+
+<div class="next">
+  <strong>下期预告</strong>：第 37 期 <strong>Java Agent 与 APM 无侵入埋点</strong>（premain/agentmain 加载时机 / 字节码增强成本账 / Arthas watch 改谁的字节码 / "为什么我的探针让接口慢了 5ms"），已在文末做预告。可与 26 期（字节码增强）、28 期（可观测性）串成完整链路。
+</div>
+
+</div>
+</body>
+</html>

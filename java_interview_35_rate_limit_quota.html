@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Java 面试深挖 35 · 限流与配额治理深水区</title>
+<style>
+:root{
+  --ink:#1a1d21; --ink2:#3d454e; --muted:#6b7683; --line:#e4e8ed; --line2:#d4dae1;
+  --bg:#ffffff; --panel:#f7f9fb; --panel2:#eef2f6;
+  --blue:#1a5fb4; --blue-soft:#e8f0fb;
+  --red:#c62828; --red-soft:#fdeceb;
+  --green:#1e7d3c; --green-soft:#e9f5ec;
+  --amber:#9a6400; --amber-soft:#fdf4e3;
+  --purple:#6a3fa0; --purple-soft:#f2ecfb;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.78; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1000px; margin:0 auto; padding:0 28px 80px}
+.hero{padding:56px 0 30px; border-bottom:2px solid var(--ink)}
+.hero .kicker{font-size:12.5px; letter-spacing:.16em; color:var(--muted); text-transform:uppercase; font-weight:600}
+.hero h1{margin:14px 0 10px; font-size:35px; line-height:1.26; letter-spacing:-.5px; font-weight:800}
+.hero .sub{color:var(--ink2); font-size:16.5px; max-width:820px}
+.hero .meta{margin-top:22px; display:flex; flex-wrap:wrap; gap:8px}
+.tag{font-size:12.5px; padding:4px 11px; border-radius:999px; background:var(--panel2); color:var(--ink2); font-weight:600}
+.tag.b{background:var(--blue-soft); color:var(--blue)}
+.tag.r{background:var(--red-soft); color:var(--red)}
+.tag.g{background:var(--green-soft); color:var(--green)}
+.tag.a{background:var(--amber-soft); color:var(--amber)}
+h2{
+  margin:56px 0 18px; padding:14px 0 14px 18px; font-size:23px; font-weight:800; letter-spacing:-.2px;
+  border-left:4px solid var(--blue); background:linear-gradient(90deg,var(--blue-soft),transparent 62%);
+  border-radius:0 6px 6px 0;
+}
+h2 .n{display:inline-block; min-width:38px; color:var(--blue); font-variant-numeric:tabular-nums}
+h3{margin:32px 0 12px; font-size:17.5px; font-weight:750; color:var(--ink)}
+h3::before{content:""; display:inline-block; width:6px; height:6px; background:var(--blue); border-radius:1px; margin-right:9px; vertical-align:2px}
+p{margin:12px 0}
+strong{font-weight:700; color:#101418}
+em{font-style:normal; background:linear-gradient(transparent 62%, #ffe9a8 62%); padding:0 1px}
+code{font-family:"JetBrains Mono",Consolas,"Courier New",monospace; font-size:13px; background:var(--panel2);
+  padding:1.5px 5px; border-radius:4px; color:#a03060}
+.lead{font-size:16px; color:var(--ink2)}
+ul,ol{margin:12px 0; padding-left:22px}
+li{margin:7px 0}
+li::marker{color:var(--muted)}
+table{width:100%; border-collapse:collapse; margin:20px 0; font-size:13.5px; background:#fff}
+th{background:var(--panel2); text-align:left; padding:10px 12px; font-weight:700; border-bottom:2px solid var(--line2); font-size:13px}
+td{padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+tr:last-child td{border-bottom:1px solid var(--line2)}
+td code{font-size:12.5px}
+pre{
+  position:relative; margin:20px 0; padding:18px 18px 16px; background:#1c2128; color:#d7dde5;
+  border-radius:9px; overflow-x:auto; font-size:13px; line-height:1.68;
+  font-family:"JetBrains Mono",Consolas,"Courier New",monospace;
+}
+pre::before{content:attr(data-lang); position:absolute; top:0; right:0; font-size:10.5px; letter-spacing:.1em;
+  color:#7d8794; background:#252b33; padding:3px 10px; border-radius:0 9px 0 6px; text-transform:uppercase}
+pre code{background:none; padding:0; color:inherit; font-size:inherit}
+.k{color:#ff7b72}
+.s{color:#a5d6a7}
+.c{color:#8b949e; font-style:italic}
+.n{color:#79c0ff}
+figure{margin:26px 0; background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:18px 18px 10px}
+figure svg{display:block; width:100%; height:auto}
+figcaption{margin-top:8px; font-size:12.5px; color:var(--muted); text-align:center; line-height:1.6}
+figcaption b{color:var(--ink2)}
+.box{border-radius:9px; padding:14px 18px; margin:20px 0; border:1px solid var(--line2); background:var(--panel)}
+.box .h{font-weight:750; font-size:13.5px; letter-spacing:.02em; margin-bottom:6px; display:flex; align-items:center; gap:8px}
+.box p:last-child{margin-bottom:0}
+.box.blue{background:var(--blue-soft); border-color:#bcd4f2} .box.blue .h{color:var(--blue)}
+.box.red{background:var(--red-soft); border-color:#f3c9c6} .box.red .h{color:var(--red)}
+.box.green{background:var(--green-soft); border-color:#c2e2cc} .box.green .h{color:var(--green)}
+.box.amber{background:var(--amber-soft); border-color:#efd9ab} .box.amber .h{color:var(--amber)}
+.box.purple{background:var(--purple-soft); border-color:#d7c9ef} .box.purple .h{color:var(--purple)}
+.grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:20px 0}
+.grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:20px 0}
+.card{background:#fff; border:1px solid var(--line); border-radius:9px; padding:14px 16px}
+.card .t{font-weight:750; font-size:14px; margin-bottom:5px; color:var(--ink)}
+.card .d{font-size:13px; color:var(--ink2); line-height:1.65}
+.card.r{border-top:3px solid var(--red)} .card.g{border-top:3px solid var(--green)}
+.card.b{border-top:3px solid var(--blue)} .card.a{border-top:3px solid var(--amber)}
+.qa{border-left:3px solid var(--line2); padding:2px 0 2px 16px; margin:18px 0}
+.qa .q{font-weight:750; color:var(--ink); font-size:14.5px}
+.qa .q::before{content:"Q "; color:var(--blue); font-weight:800}
+.qa .a{color:var(--ink2); font-size:14px; margin-top:5px}
+.qa .a::before{content:"A "; color:var(--green); font-weight:800}
+.mt{background:#fff; border:1px solid var(--line); border-radius:11px; padding:20px 22px; margin:24px 0}
+.mt .qh{font-weight:800; font-size:15.5px; margin-bottom:10px; color:var(--ink)}
+.mt .qh span{background:var(--ink); color:#fff; font-size:11.5px; padding:2px 8px; border-radius:4px; margin-right:9px; letter-spacing:.05em}
+.lv{margin-top:14px; padding:11px 14px; border-radius:7px; font-size:13.5px; line-height:1.7}
+.lv .lb{font-weight:750; font-size:12px; letter-spacing:.05em; margin-right:8px}
+.lv.l1{background:#fbeceb; border-left:3px solid #d9534f} .lv.l1 .lb{color:#c62828}
+.lv.l2{background:#fdf6e6; border-left:3px solid #d9a441} .lv.l2 .lb{color:#9a6400}
+.lv.l3{background:#eaf2fd; border-left:3px solid #4a86c8} .lv.l3 .lb{color:#1a5fb4}
+.lv.l4{background:#eaf6ee; border-left:3px solid #3f9b5c} .lv.l4 .lb{color:#1e7d3c}
+.foot{margin-top:70px; padding-top:26px; border-top:1px solid var(--line); color:var(--muted); font-size:13px}
+.next{margin-top:26px; background:var(--panel2); border-radius:9px; padding:16px 20px; font-size:13.5px; color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="hero">
+  <div class="kicker">Java Interview Deep Dive · No.35</div>
+  <h1>限流与配额治理深水区</h1>
+  <div class="sub">从「2ms 内放行 2000 个」到「1 亿计数器吃掉 8.2GB」。本期数字全部给算式，且是真跑出来的仿真结果：固定窗口临界 2ms 放行 2000 个（瞬时 100 万/s）、N 格滑窗最坏超发 1.999 倍（与 N 无关）、令牌桶 burst=2000 比漏桶多放 2 倍、静态配额浪费 25%、时钟漂移 100ms 超发 10%。</div>
+  <div class="meta">
+    <span class="tag b">算法数学边界</span>
+    <span class="tag r">分布式误差账</span>
+    <span class="tag g">配额与热点</span>
+    <span class="tag a">计费对账衔接</span>
+    <span class="tag">14 问答 · 3 模拟题</span>
+  </div>
+</div>
+
+<h2 id="s01"><span class="n">01</span> 先定性：限流不是「挡请求」，是给系统一个可承诺的形状</h2>
+<p class="lead">先和前几期划清接缝：08 期讲过四种限流算法的定义和 Sentinel 的 LeapArray 两格环形数组，30 期讲过超时重试与容量的排队账。本期不重复定义，只做三件事——<strong>算法的数学边界、分布式实现的误差账、配额维度的治理账</strong>。</p>
+<p>限流和另外三个词经常被混着说，但它们管的事完全不同：</p>
+<ul>
+  <li><strong>限流（Rate Limiting）</strong>：控制「进来的速率」，保护系统不超过可承诺的容量。超了就拒，拒的是请求。</li>
+  <li><strong>降级（Degradation）</strong>：控制「做的功」，把非核心功能关掉，省出容量给核心链路。不拒请求，拒的是功能。</li>
+  <li><strong>熔断（Circuit Breaking）</strong>：控制「继续打一个坏掉的下游」，防止故障扩散。不看速率，看错误率。</li>
+  <li><strong>排队（Queueing）</strong>：控制「并发数」，把超出的请求放到队列里慢慢消化。不拒请求，拒的是立即响应。</li>
+</ul>
+<div class="box blue">
+  <div class="h">一句话判别</div>
+  <p>问的是「每秒多少个」就找限流；问的是「同时多少个」就找排队（并发数 = 吞吐 × 时延，第 30 期的 Little's Law）；问的是「下游坏了怎么办」就找熔断；问的是「哪个功能可以关」就找降级。</p>
+</div>
+<p>生产上它们是叠起来用的，从入口到内核一共四道闸门：</p>
+
+<figure>
+<svg viewBox="0 0 900 356" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="328" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">四道闸门漏斗：每上一层就把量降一个数量级</text>
+  <!-- 闸门 1 -->
+  <rect x="70" y="58" width="760" height="58" rx="8" fill="#fdeceb" stroke="#e6b3ae"/>
+  <text x="450" y="82" text-anchor="middle" font-size="12.5" font-weight="bold" fill="#c62828">① 边缘层：网关限流（粗粒度）</text>
+  <text x="450" y="102" text-anchor="middle" font-size="10.5" fill="#3d454e">按 IP / URI / Token，单机令牌桶即可 · 入口 100 万 QPS → 出口 10 万</text>
+  <!-- 箭头 1 -->
+  <polygon points="443,118 457,118 457,130 471,130 450,150 429,130 443,130" fill="#c62828"/>
+  <!-- 闸门 2 -->
+  <rect x="110" y="152" width="680" height="58" rx="8" fill="#fdf4e3" stroke="#e3c98d"/>
+  <text x="450" y="176" text-anchor="middle" font-size="12.5" font-weight="bold" fill="#9a6400">② 集群层：分布式限流（精确配额）</text>
+  <text x="450" y="196" text-anchor="middle" font-size="10.5" fill="#3d454e">按用户 / 租户 / AppId，Redis+Lua 或配额分发 · 10 万 → 1 万</text>
+  <!-- 箭头 2 -->
+  <polygon points="443,212 457,212 457,224 471,224 450,244 429,224 443,224" fill="#9a6400"/>
+  <!-- 闸门 3 -->
+  <rect x="150" y="246" width="600" height="58" rx="8" fill="#e8f0fb" stroke="#bcd4f2"/>
+  <text x="450" y="270" text-anchor="middle" font-size="12.5" font-weight="bold" fill="#1a5fb4">③ 应用层：单机限流（自保护）</text>
+  <text x="450" y="290" text-anchor="middle" font-size="10.5" fill="#3d454e">按接口 / 方法，Guava RateLimiter 或 Semaphore · 1 万 → 1000</text>
+  <!-- 右侧注释 -->
+  <text x="818" y="88" text-anchor="end" font-size="10" fill="#c62828">挡 90%</text>
+  <text x="778" y="182" text-anchor="end" font-size="10" fill="#9a6400">挡 90%</text>
+  <text x="738" y="276" text-anchor="end" font-size="10" fill="#1a5fb4">挡 90%</text>
+  <text x="450" y="330" text-anchor="middle" font-size="10.5" fill="#6b7683">④ 资源层（线程池 / 连接池舱壁隔离，第 31 期）→ 真正的业务逻辑</text>
+</svg>
+<figcaption><b>图 1</b> · 四道闸门漏斗——最贵的精确限流只处理最少的请求，这是限流架构的第一原则</figcaption>
+</figure>
+
+<div class="box amber">
+  <div class="h">一条高频追问：「限流阈值该设多少？」</div>
+  <p>阈值不是拍脑袋，它来自容量压测的拐点（30 期的排队相变 ρ≈0.71），再打折。经验公式：<code>限流阈值 = 压测拐点 QPS × 0.8</code>，并给 P99 抖动留余量。压测没做过就定阈值，等于给系统买彩票。</p>
+</div>
+
+<h2 id="s02"><span class="n">02</span> 固定窗口：2ms 内放行 2000 个的临界突发</h2>
+<p class="lead">固定窗口（Fixed Window）是最简单也最容易出事的实现：按时间片计数，窗口一到清零。</p>
+
+<pre data-lang="java"><code>// 固定窗口计数器：两行代码，四个坑
+public boolean tryAcquire(String key, int limit) {
+    long now = System.currentTimeMillis();
+    long window = now / 1000;              // 1 秒一个窗口
+    String k = key + ":" + window;
+    Long c = redis.incr(k);                // 坑一：INCR 与 EXPIRE 非原子
+    if (c == 1) redis.expire(k, 2);        // 坑二：宕机则永不过期
+    return c &lt;= limit;
+}</code></pre>
+
+<p><strong>坑一（临界突发）</strong>是数学问题，不是实现问题。仿真条件：<code>limit = 1000/s</code>，在 t=0.999s 打 1000 个、t=1.001s 打 1000 个：</p>
+
+<figure>
+<svg viewBox="0 0 900 300" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="272" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">固定窗口临界突发：2ms 内放行 2000 个</text>
+  <!-- 时间轴 -->
+  <line x1="90" y1="118" x2="820" y2="118" stroke="#d4dae1" stroke-width="2"/>
+  <!-- 窗口 1 -->
+  <rect x="90" y="72" width="360" height="46" rx="6" fill="#e8f0fb" stroke="#bcd4f2"/>
+  <text x="270" y="100" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1a5fb4">窗口 W1 [0s ─ 1s)</text>
+  <!-- 窗口 2 -->
+  <rect x="450" y="72" width="360" height="46" rx="6" fill="#e9f5ec" stroke="#c2e2cc"/>
+  <text x="630" y="100" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1e7d3c">窗口 W2 [1s ─ 2s)</text>
+  <!-- 刻度 -->
+  <text x="90" y="138" text-anchor="middle" font-size="10" fill="#6b7683">0s</text>
+  <text x="450" y="138" text-anchor="middle" font-size="10" fill="#6b7683">1s</text>
+  <text x="810" y="138" text-anchor="middle" font-size="10" fill="#6b7683">2s</text>
+  <!-- 两簇请求 -->
+  <rect x="428" y="152" width="20" height="34" fill="#c62828" opacity="0.85"/>
+  <rect x="452" y="152" width="20" height="34" fill="#1e7d3c" opacity="0.85"/>
+  <!-- 大括号 -->
+  <line x1="428" y1="196" x2="472" y2="196" stroke="#c62828" stroke-width="2"/>
+  <text x="450" y="218" text-anchor="middle" font-size="11" font-weight="bold" fill="#c62828">t=0.999s 与 t=1.001s 各 1000 个（实际只差 2ms，图中放大）</text>
+  <text x="450" y="240" text-anchor="middle" font-size="11" font-weight="bold" fill="#c62828">2ms 内放行 2000 个（全部通过）</text>
+  <text x="450" y="262" text-anchor="middle" font-size="10" fill="#3d454e">瞬时速率 = 2000 / 0.002s = 1,000,000/s = 标称的 1000 倍</text>
+  <text x="450" y="280" text-anchor="middle" font-size="10" fill="#6b7683">对照：精确滑窗在同一时刻只放行 1000 个</text>
+</svg>
+<figcaption><b>图 2</b> · 固定窗口的临界突发——两个窗口各自「合法」，但 2ms 内的真实速率是标称的 1000 倍</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>算法</th><th>2ms 内放行</th><th>真实 1s 窗口最大计数</th><th>超发倍数</th></tr></thead>
+<tbody>
+<tr><td>固定窗口</td><td><strong>2000</strong></td><td>2000</td><td><strong>2.000×</strong></td></tr>
+<tr><td>精确滑窗</td><td>1000</td><td>1000</td><td>1.000×</td></tr>
+<tr><td>N 格滑窗（N=2）</td><td>1000</td><td>见下节</td><td>—</td></tr>
+</tbody>
+</table>
+
+<ul>
+  <li><strong>坑二（两步非原子）</strong>：<code>INCR</code> 成功后进程在 <code>EXPIRE</code> 前崩溃，这个 key 永不过期，该用户被永久限流。解法是把两条命令塞进 Lua 一次执行，或者用 <code>SET key 0 EX 1 NX</code> 先建带 TTL 的 key 再 <code>INCR</code>。</li>
+  <li><strong>坑三（窗口切换抖动）</strong>：上个窗口最后 1ms 的请求和下个窗口最初 1ms 的请求在 2ms 内叠加，真实瞬时速率是标称的 1000 倍（本仿真是 100 万/s）。对下游而言，这 2ms 的冲击和一次小型 DDoS 没区别。</li>
+  <li><strong>坑四（长窗口清零雪崩）</strong>：窗口设成 1 分钟时，整点清零瞬间所有积压请求同时涌进来，形成周期性脉冲。<em>窗口越长，清零时刻的脉冲越尖</em>。</li>
+</ul>
+<p>固定窗口只适合两种场景：<strong>对突发完全不敏感的计数</strong>（如「每天最多 3 次验证码」，跨窗口多几次无所谓）、<strong>作为粗筛</strong>（挡住 10 倍量级的异常流量）。任何要精确承诺「每秒 N 个」的场景都不能用它。</p>
+
+<h2 id="s03"><span class="n">03</span> 滑动窗口：N 格近似的最坏超发上界是 2 倍，与 N 无关</h2>
+<p class="lead">精确滑窗（Sliding Log）维护一个时间戳队列，每次判断窗口 <code>(t-1s, t]</code> 内的计数，<strong>数学上无超发</strong>，但每个请求都要存一个时间戳——1000 QPS 就是 1000 条/秒的内存写入和一次 O(n) 扫描。</p>
+<p>工程上的折中是 <strong>N 格环形滑窗</strong>：把 1 秒切成 N 个桶，按桶计数，整桶淘汰。Sentinel 的 <code>LeapArray</code> 就是这个结构（<code>window=1000ms, sampleInterval=500ms</code> → N=2）。</p>
+
+<figure>
+<svg viewBox="0 0 900 306" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="278" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">N 格环形滑窗的最坏情形：整桶淘汰制造 2 倍超发</text>
+  <!-- 四个桶 -->
+  <rect x="120" y="66" width="150" height="60" rx="6" fill="#fdeceb" stroke="#e6b3ae" stroke-width="2"/>
+  <text x="195" y="90" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#c62828">桶 0（已满）</text>
+  <text x="195" y="110" text-anchor="middle" font-size="10" fill="#3d454e">1000 个全在前半段</text>
+  <rect x="280" y="66" width="150" height="60" rx="6" fill="#eef2f6" stroke="#d4dae1"/>
+  <text x="355" y="90" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#3d454e">桶 1</text>
+  <text x="355" y="110" text-anchor="middle" font-size="10" fill="#6b7683">0 个</text>
+  <rect x="440" y="66" width="150" height="60" rx="6" fill="#eef2f6" stroke="#d4dae1"/>
+  <text x="515" y="90" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#3d454e">桶 2</text>
+  <text x="515" y="110" text-anchor="middle" font-size="10" fill="#6b7683">0 个</text>
+  <rect x="600" y="66" width="150" height="60" rx="6" fill="#eef2f6" stroke="#d4dae1"/>
+  <text x="675" y="90" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#3d454e">桶 3</text>
+  <text x="675" y="110" text-anchor="middle" font-size="10" fill="#6b7683">0 个</text>
+  <!-- 整桶淘汰箭头 -->
+  <polygon points="195,130 195,146 186,146 205,168 224,146 215,146 215,130" fill="#c62828"/>
+  <text x="205" y="188" text-anchor="middle" font-size="10.5" fill="#c62828">t=1.0s 整桶淘汰</text>
+  <!-- 淘汰后 -->
+  <rect x="120" y="200" width="630" height="52" rx="6" fill="#fdf4e3" stroke="#e3c98d"/>
+  <text x="435" y="222" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#9a6400">淘汰后计数清零 → 又放行 1000 个</text>
+  <text x="435" y="242" text-anchor="middle" font-size="10.5" fill="#3d454e">真实 1s 窗口内放行 1000 + 1000 = 2000 → 超发 1.999 倍</text>
+  <!-- 右侧注释 -->
+  <text x="790" y="96" text-anchor="start" font-size="10" fill="#6b7683">误差来源：</text>
+  <text x="790" y="112" text-anchor="start" font-size="10" fill="#6b7683">桶0 里 249ms</text>
+  <text x="790" y="128" text-anchor="start" font-size="10" fill="#6b7683">处的请求也被</text>
+  <text x="790" y="144" text-anchor="start" font-size="10" fill="#6b7683">一起忘掉</text>
+</svg>
+<figcaption><b>图 3</b> · N 格滑窗的最坏超发——整桶淘汰丢掉了一个桶内的全部历史，但真实滑窗里它们还在</figcaption>
+</figure>
+
+<p>仿真结果（<code>limit=1000/s</code>，第一簇 1000 个压在一个桶内，t=1.0s 瞬间再打 1000 个）：</p>
+
+<table>
+<thead><tr><th>N（桶数）</th><th>桶时长</th><th>触发最坏所需瞬时速率</th><th>真实 1s 窗口最大放行</th><th>超发倍数</th></tr></thead>
+<tbody>
+<tr><td>2（Sentinel 默认）</td><td>500ms</td><td>2000/s</td><td><strong>1999</strong></td><td><strong>1.999×</strong></td></tr>
+<tr><td>4</td><td>250ms</td><td>4000/s</td><td>1999</td><td>1.999×</td></tr>
+<tr><td>10</td><td>100ms</td><td>10000/s</td><td>1999</td><td>1.999×</td></tr>
+<tr><td>20</td><td>50ms</td><td>20000/s</td><td>1999</td><td>1.999×</td></tr>
+<tr><td>精确滑窗</td><td>—</td><td>—</td><td>1000</td><td>1.000×</td></tr>
+</tbody>
+</table>
+
+<div class="box red">
+  <div class="h">最重要的结论（面试区分度）</div>
+  <p>N 格近似的最坏超发上界是 <strong>2 倍，与 N 无关</strong>。N 增大不会降低上界，它只改变「触发最坏情形所需的瞬时突发速率」——从 2 倍抬到 N 倍。所以「把 Sentinel 的桶调细就不会超发」是错的，只是让超发更难触发。</p>
+</div>
+<ul>
+  <li><strong>均匀流量下零误差</strong>：仿真里 rate 正好压着 limit 的均匀流量，N=2/10 与精确滑窗的放行量完全一致（2997 vs 2997）。<em>误差只在突发时显现</em>，这也是为什么压测匀速流量发现不了这个问题。</li>
+  <li><strong>N 的取值权衡</strong>：N 越大，内存（N 个计数器）、精度（误差窗口越短）都越好，但淘汰判断的开销和时钟对齐要求越高。<code>N=10~20</code>（桶 50~100ms）是工程甜点位，Sentinel 用 N=2 是为了极低的计算开销，代价是门槛最低的 2 倍超发。</li>
+</ul>
+
+<pre data-lang="java"><code>// N 格环形滑窗的骨架（简化自 Sentinel LeapArray 的思想）
+class SlideWindow {
+    private final int N;
+    private final long[] counts;      // 环形桶
+    private final long[] bucketStart; // 每桶起始时间戳
+    private final long windowMs, bucketMs;
+
+    synchronized boolean tryAcquire(int limit) {
+        long now = System.currentTimeMillis();
+        int idx = (int) ((now / bucketMs) % N);
+        long start = now - (now % bucketMs);
+        if (bucketStart[idx] != start) {        // 整桶过期：只比桶起点
+            counts[idx] = 0;
+            bucketStart[idx] = start;
+        }
+        long total = 0;
+        for (int i = 0; i &lt; N; i++)             // O(N) 求和，N=10 可忽略
+            if (bucketStart[i] &gt; now - windowMs) total += counts[i];
+        if (total &gt;= limit) return false;
+        counts[idx]++;
+        return true;
+    }
+}</code></pre>
+
+<h2 id="s04"><span class="n">04</span> 令牌桶：两个参数的物理意义与惰性补充</h2>
+<p class="lead">令牌桶（Token Bucket）是<strong>唯一允许受控突发</strong>的算法，两个参数各有明确物理意义：</p>
+<ul>
+  <li><strong><code>rate</code>（补充速率）</strong>：稳态下每秒允许的请求数，即「系统承诺的长期速率」。</li>
+  <li><strong><code>burst</code>（桶容量）</strong>：桶里最多攒多少令牌，即「一次最多能放多大的突发」。</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 900 300" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="272" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">令牌桶结构：rate 控稳态，burst 控突发上限</text>
+  <!-- 令牌流入 -->
+  <text x="330" y="76" text-anchor="middle" font-size="11" font-weight="bold" fill="#1e7d3c">rate = 1000 token/s</text>
+  <polygon points="322,82 338,82 338,96 352,96 330,118 308,96 322,96" fill="#1e7d3c"/>
+  <!-- 桶 -->
+  <rect x="230" y="122" width="200" height="120" rx="10" fill="#e9f5ec" stroke="#c2e2cc" stroke-width="2"/>
+  <text x="330" y="146" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1e7d3c">桶容量 burst = 2000</text>
+  <!-- 令牌圆点 3x4 -->
+  <circle cx="270" cy="172" r="9" fill="#1e7d3c" opacity="0.8"/>
+  <circle cx="300" cy="172" r="9" fill="#1e7d3c" opacity="0.8"/>
+  <circle cx="330" cy="172" r="9" fill="#1e7d3c" opacity="0.8"/>
+  <circle cx="360" cy="172" r="9" fill="#1e7d3c" opacity="0.8"/>
+  <circle cx="270" cy="200" r="9" fill="#1e7d3c" opacity="0.55"/>
+  <circle cx="300" cy="200" r="9" fill="#1e7d3c" opacity="0.55"/>
+  <circle cx="330" cy="200" r="9" fill="#1e7d3c" opacity="0.55"/>
+  <circle cx="360" cy="200" r="9" fill="#1e7d3c" opacity="0.55"/>
+  <text x="330" y="232" text-anchor="middle" font-size="10" fill="#3d454e">当前令牌数 tokens</text>
+  <!-- 取令牌 -->
+  <polygon points="322,246 338,246 338,258 352,258 330,278 308,258 322,258" fill="#1a5fb4"/>
+  <text x="470" y="252" text-anchor="start" font-size="11" fill="#1a5fb4">请求到达 → 取 1 个令牌</text>
+  <text x="470" y="272" text-anchor="start" font-size="10.5" fill="#3d454e">有令牌 → 放行    无令牌 → 拒绝（或排队）</text>
+  <!-- 右侧参数说明 -->
+  <rect x="580" y="70" width="280" height="150" rx="8" fill="#f7f9fb" stroke="#d4dae1"/>
+  <text x="600" y="96" font-size="11" font-weight="bold" fill="#1a1d21">惰性补充（实现关键）</text>
+  <text x="600" y="120" font-size="10" fill="#3d454e">不在后台线程每毫秒发令牌，</text>
+  <text x="600" y="138" font-size="10" fill="#3d454e">而在请求到达时按时间差补上：</text>
+  <text x="600" y="162" font-size="10" fill="#1a5fb4">tokens = min(burst,</text>
+  <text x="600" y="180" font-size="10" fill="#1a5fb4">  tokens + Δt × rate)</text>
+  <text x="600" y="204" font-size="10" fill="#c62828">min(burst, ...) 是突发上限</text>
+</svg>
+<figcaption><b>图 4</b> · 令牌桶两个参数的物理意义——rate 是契约里的长期速率，burst 是契约里的突发上限</figcaption>
+</figure>
+
+<pre data-lang="lua"><code>-- Redis 令牌桶 Lua 脚本：单次原子执行，惰性补充
+local key = KEYS[1]
+local rate  = tonumber(ARGV[1])
+local burst = tonumber(ARGV[2])
+local now   = tonumber(ARGV[3])
+local need  = tonumber(ARGV[4])
+
+local data = redis.call('HMGET', key, 'tokens', 'ts')
+local tokens = tonumber(data[1]) or burst   -- 首次按满桶初始化
+local ts     = tonumber(data[2]) or now
+
+-- 惰性补充：按流逝时间补令牌，上限 burst
+local delta = math.max(0, now - ts) / 1000.0
+tokens = math.min(burst, tokens + delta * rate)
+
+local allowed = 0
+if tokens &gt;= need then
+    tokens = tokens - need
+    allowed = 1
+end
+redis.call('HMSET', key, 'tokens', tokens, 'ts', now)
+redis.call('PEXPIRE', key, math.ceil(burst / rate * 1000) + 1000)
+return allowed</code></pre>
+
+<p>仿真验证（<code>rate=1000/s, burst=2000</code>，空闲 10 秒后瞬间涌入 5000 个请求）：</p>
+
+<figure>
+<svg viewBox="0 0 900 286" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="258" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">同样 5000 突发：令牌桶 0.05s 放完，漏桶拖到 15s</text>
+  <!-- 上：令牌桶 -->
+  <text x="60" y="78" font-size="11" font-weight="bold" fill="#1e7d3c">令牌桶</text>
+  <line x1="130" y1="110" x2="840" y2="110" stroke="#d4dae1" stroke-width="2"/>
+  <rect x="240" y="82" width="26" height="28" fill="#1e7d3c" opacity="0.85"/>
+  <text x="253" y="76" text-anchor="middle" font-size="10" font-weight="bold" fill="#1e7d3c">2049</text>
+  <text x="130" y="130" text-anchor="middle" font-size="9.5" fill="#6b7683">t=0</text>
+  <text x="253" y="130" text-anchor="middle" font-size="9.5" fill="#1e7d3c">t=10.05s</text>
+  <text x="840" y="130" text-anchor="middle" font-size="9.5" fill="#6b7683">t=15s</text>
+  <!-- 下：漏桶 -->
+  <text x="60" y="180" font-size="11" font-weight="bold" fill="#9a6400">漏桶</text>
+  <line x1="130" y1="212" x2="840" y2="212" stroke="#d4dae1" stroke-width="2"/>
+  <rect x="240" y="184" width="430" height="28" fill="#9a6400" opacity="0.7"/>
+  <text x="455" y="203" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">恒定 1000/s，持续 5 秒排空</text>
+  <text x="253" y="232" text-anchor="middle" font-size="9.5" fill="#9a6400">t=10s</text>
+  <text x="670" y="232" text-anchor="middle" font-size="9.5" fill="#9a6400">t=15.0s 最后一个</text>
+  <!-- 对比注释 -->
+  <text x="450" y="258" text-anchor="middle" font-size="10.5" fill="#3d454e">前 1 秒放行：令牌桶 2049（burst 2000 + 0.05s 内补的 49） vs 漏桶 1001</text>
+</svg>
+<figcaption><b>图 5</b> · 令牌桶 vs 漏桶对同一突发的响应——差 2 倍的瞬时放行量，差 5 秒的排空时间</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>算法</th><th>前 1 秒放行</th><th>最后一个请求的输出时刻</th><th>特征</th></tr></thead>
+<tbody>
+<tr><td>令牌桶</td><td><strong>2049</strong>（burst 2000 + 0.05s 内补的 49）</td><td>10.05s</td><td>允许突发，突发后恢复稳态</td></tr>
+<tr><td>漏桶</td><td>1001</td><td><strong>15.00s</strong></td><td>恒定速率，突发被摊平成 5 秒排队</td></tr>
+</tbody>
+</table>
+
+<ul>
+  <li><strong>为什么空闲 10 秒不能攒 10000 个令牌</strong>：<code>math.min(burst, ...)</code> 把令牌封顶在 <code>burst</code>。没有这个上限，空闲期攒下的令牌会让突发等于「空闲时长 × rate」，限流形同虚设。<em>burst 就是「你愿意为突发付出的代价」</em>。</li>
+  <li><strong>burst 该怎么定</strong>：<code>burst ≥ 单次业务批处理的请求数</code>（如导出一次报表要 100 次下游调用），否则正常批处理会被自己限死；同时 <code>burst ≤ 下游瞬时能扛的量</code>，否则突发直接把下游打挂。<strong>burst 是上下游之间的契约，不是随便填的数</strong>。</li>
+  <li><strong>令牌桶与固定窗口的临界对比</strong>：同样在窗口边界两侧打 2000 个，令牌桶只放 <code>burst</code> 个（2000，且是在桶攒满的前提下），固定窗口放 2000 个且无前提。差别在于令牌桶的突发是<strong>有上限且可预测的</strong>，固定窗口的突发是<strong>无预兆的</strong>。</li>
+</ul>
+
+<h2 id="s05"><span class="n">05</span> 漏桶 vs 令牌桶：恒定速率 vs 允许突发</h2>
+<p class="lead">漏桶（Leaky Bucket）和令牌桶只差一个方向，但语义完全不同：</p>
+<ul>
+  <li><strong>漏桶</strong>：请求进桶，桶按固定速率漏水（输出）。<strong>输出速率恒定</strong>，突发被摊平成排队。桶满则溢出丢弃。</li>
+  <li><strong>令牌桶</strong>：令牌按速率流入桶，请求从桶里取令牌。<strong>输入速率恒定，但允许攒够令牌后突发</strong>。</li>
+</ul>
+
+<table>
+<thead><tr><th>维度</th><th>漏桶</th><th>令牌桶</th></tr></thead>
+<tbody>
+<tr><td>输出速率</td><td>恒定，等于 leak rate</td><td>平均等于 rate，瞬时可到 burst</td></tr>
+<tr><td>突发能力</td><td>无（突发变排队）</td><td>有（上限 burst）</td></tr>
+<tr><td>适用场景</td><td>削平流量、保护下游（如写 DB）</td><td>允许自然突发（如用户点击、API 调用）</td></tr>
+<tr><td>实现复杂度</td><td>需要队列 + 出口线程</td><td>两个变量，惰性计算即可</td></tr>
+<tr><td>队列风险</td><td>队列积压 → 时延爆炸</td><td>无队列（拒绝式）或短队列</td></tr>
+<tr><td>典型代表</td><td>网络流量整形、MQ 生产限速</td><td>Guava RateLimiter、Envoy、Sentinel</td></tr>
+</tbody>
+</table>
+
+<div class="box green">
+  <div class="h">选型一句话</div>
+  <p>下游是「匀速消化型」（数据库写入、第三方接口限速）用漏桶；上游是「人类行为型」（点击、搜索、下单）用令牌桶。<strong>把漏桶用在用户请求上，等于把用户的正常突发变成排队和超时</strong>——第 30 期的排队相变就是这么被触发的。</p>
+</div>
+<p>Guava <code>RateLimiter</code> 是令牌桶，而且是「预支型」变体（<code>SmoothBursty</code>）：允许把下个周期的令牌提前借出来，代价是后续要还。<code>tryAcquire(timeout)</code> 能等，<code>tryAcquire()</code> 立即拒绝——<strong>这两个方法的语义差别在生产事故里被踩过无数次</strong>：想做限流却用了会等的那个，结果线程全堵在限流器上，比不限流还糟。</p>
+
+<h2 id="s06"><span class="n">06</span> 分布式限流的三个误差源：时钟、在途、单点</h2>
+<p class="lead">单机限流没有一致性问题，分布式限流的难点全在「多个节点怎么对同一个计数器达成一致」。误差有三个来源，每个都有可算的账：</p>
+
+<figure>
+<svg viewBox="0 0 900 262" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="234" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">分布式限流的三个误差源：每个都有可算的账</text>
+  <!-- 三张卡片 -->
+  <rect x="40" y="62" width="260" height="160" rx="8" fill="#fdeceb" stroke="#e6b3ae"/>
+  <text x="170" y="88" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#c62828">① 时钟漂移</text>
+  <text x="60" y="114" font-size="10.5" fill="#3d454e">调用方时间戳快 Δ，</text>
+  <text x="60" y="132" font-size="10.5" fill="#3d454e">多补 Δ × rate 个令牌</text>
+  <text x="60" y="158" font-size="11" font-weight="bold" fill="#c62828">100ms → 10% 超发</text>
+  <text x="60" y="182" font-size="10" fill="#6b7683">1s → 100%（限流失效）</text>
+  <text x="60" y="202" font-size="10" fill="#1e7d3c">消减：用 Redis 服务器时间</text>
+  <rect x="320" y="62" width="260" height="160" rx="8" fill="#fdf4e3" stroke="#e3c98d"/>
+  <text x="450" y="88" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#9a6400">② 在途请求（RTT）</text>
+  <text x="340" y="114" font-size="10.5" fill="#3d454e">先查后用不预留，</text>
+  <text x="340" y="132" font-size="10.5" fill="#3d454e">超发 = rate × RTT</text>
+  <text x="340" y="158" font-size="11" font-weight="bold" fill="#9a6400">50ms RTT → 5% 超发</text>
+  <text x="340" y="182" font-size="10" fill="#6b7683">10ms → 1%（可接受）</text>
+  <text x="340" y="202" font-size="10" fill="#1e7d3c">消减：查+用合成一次 Lua</text>
+  <rect x="600" y="62" width="260" height="160" rx="8" fill="#f2ecfb" stroke="#cdbce6"/>
+  <text x="730" y="88" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#6a3fa0">③ 单点失效模式</text>
+  <text x="620" y="114" font-size="10.5" fill="#3d454e">Redis 挂了怎么走？</text>
+  <text x="620" y="132" font-size="10.5" fill="#3d454e">全放行 = 撤掉保护</text>
+  <text x="620" y="158" font-size="11" font-weight="bold" fill="#6a3fa0">全拒 = 全局单点故障</text>
+  <text x="620" y="182" font-size="10" fill="#6b7683">失效模式必须显式设计</text>
+  <text x="620" y="202" font-size="10" fill="#1e7d3c">消减：本地粗限兜底</text>
+</svg>
+<figcaption><b>图 6</b> · 三个误差源与各自的消减手段——最便宜的一条是不用调用方时间戳</figcaption>
+</figure>
+
+<p>误差源一的完整账（<code>rate=10000/s</code>，中心令牌桶按 <code>(now - lastRefill) × rate</code> 补令牌）：</p>
+
+<table>
+<thead><tr><th>时钟漂移 Δ</th><th>多补令牌</th><th>超发比例</th></tr></thead>
+<tbody>
+<tr><td>50ms</td><td>500</td><td>5.0%</td></tr>
+<tr><td>100ms</td><td>1000</td><td><strong>10.0%</strong></td></tr>
+<tr><td>200ms</td><td>2000</td><td>20.0%</td></tr>
+<tr><td>1000ms</td><td>10000</td><td><strong>100.0%（限流完全失效）</strong></td></tr>
+</tbody>
+</table>
+
+<p>误差源二的完整账（节点 A 问中心「能放行吗」，往返要 RTT，这段时间里节点 B 也在问）：</p>
+
+<table>
+<thead><tr><th>RTT</th><th>在途请求</th><th>超发比例</th></tr></thead>
+<tbody>
+<tr><td>1ms</td><td>10</td><td>0.1%</td></tr>
+<tr><td>10ms</td><td>100</td><td>1.0%</td></tr>
+<tr><td>50ms</td><td>500</td><td><strong>5.0%</strong></td></tr>
+</tbody>
+</table>
+
+<ul>
+  <li><strong>消减时钟漂移</strong>：不要用调用方传的时间戳，一律用 Redis 服务器的 <code>TIME</code>（Lua 里 <code>redis.call('TIME')</code>）或 NTP 对时后用 <code>currentTimeMillis</code>。这是最便宜也最容易被忽略的一条。</li>
+  <li><strong>消减在途超发</strong>：把「查」和「用」合成一次 Lua（本就原子），或者用「配额预分」（节点先领一段配额，在本地消费，见第 10 节）。</li>
+  <li><strong>消减单点风险</strong>：本地粗限 + 中心精限的两级架构（第 8 节），Redis 挂掉时本地限流仍兜底，中心只负责「全局不超发」。</li>
+</ul>
+
+<h2 id="s07"><span class="n">07</span> Redis+Lua 的四种写法与三个坑</h2>
+<p class="lead">单 key 计数器有四种写法，按可靠性从低到高：</p>
+
+<p><strong>写法一：<code>INCR</code> + <code>EXPIRE</code> 两步</strong>（错误示范）</p>
+<pre data-lang="java"><code>Long c = redis.incr(key);         // 第一步
+if (c == 1) redis.expire(key, 1); // 第二步：崩溃则永不过期</code></pre>
+
+<p><strong>写法二：Lua 脚本原子化</strong></p>
+<pre data-lang="lua"><code>local c = redis.call('INCR', KEYS[1])
+if c == 1 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return c</code></pre>
+
+<p><strong>写法三：滑窗计数（ZSET + 时间戳）</strong></p>
+<pre data-lang="lua"><code>-- ZSET 滑窗：member = 请求唯一 id，score = 时间戳
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local win = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+redis.call('ZREMRANGEBYSCORE', key, 0, now - win)   -- 清窗外
+local n = redis.call('ZCARD', key)
+if n &lt; limit then
+    redis.call('ZADD', key, now, ARGV[4])
+    redis.call('PEXPIRE', key, win)
+    return 1
+end
+return 0</code></pre>
+
+<p><strong>写法四：令牌桶 Lua</strong>（第 4 节脚本，主链路推荐）</p>
+
+<div class="box red">
+  <div class="h">三个坑，每个都能在生产里炸</div>
+  <p><strong>坑一：INCR 与 EXPIRE 非原子</strong>。INCR 成功后进程在 EXPIRE 前崩溃，key 永不过期，该用户被永久限流。判别症状：某些 key 的 TTL 是 -1。<br>
+  <strong>坑二：Redis Cluster 的 key 槽</strong>。多 key Lua 必须 HASH_TAG 落在同一槽：<code>rl:{1001}:api</code> 里的 <code>{1001}</code> 就是槽标签。忘了打标签，脚本在 Cluster 上直接报 CROSSSLOT。<br>
+  <strong>坑三：ZSET 滑窗的内存</strong>。每个请求一个 member，1000 QPS × 1 秒窗口 = 1000 个元素/键。热点 key（如按 IP 限流的单个 IP）能轻松吃掉几百 MB。<em>ZSET 滑窗只适合低速率维度，不适合主链路 QPS</em>。</p>
+</div>
+
+<table>
+<thead><tr><th>写法</th><th>原子性</th><th>内存</th><th>精度</th><th>适用</th></tr></thead>
+<tbody>
+<tr><td>INCR+EXPIRE</td><td>✗</td><td>低</td><td>固定窗口 2 倍</td><td>不要用</td></tr>
+<tr><td>Lua INCR+EXPIRE</td><td>✓</td><td>低</td><td>固定窗口 2 倍</td><td>粗筛、配额计数</td></tr>
+<tr><td>ZSET 滑窗</td><td>✓</td><td>高</td><td>精确</td><td>低速率敏感操作</td></tr>
+<tr><td>令牌桶 Lua</td><td>✓</td><td>低</td><td>可控突发</td><td>主链路限流（推荐）</td></tr>
+</tbody>
+</table>
+
+<h2 id="s08"><span class="n">08</span> Sentinel vs Redis+Lua：取舍矩阵与两级架构</h2>
+<p class="lead">有了前面的账，取舍就有依据了：</p>
+
+<table>
+<thead><tr><th>维度</th><th>本地限流（Sentinel / Guava）</th><th>中心限流（Redis+Lua）</th></tr></thead>
+<tbody>
+<tr><td>精度</td><td>单机精确，集群总量 = N 倍</td><td>全局精确（受时钟/RTT 误差）</td></tr>
+<tr><td>时延</td><td>纳秒~微秒</td><td>0.5~2ms（一次网络往返）</td></tr>
+<tr><td>可用性</td><td>无外部依赖，永不失败</td><td>Redis 挂即全局失效</td></tr>
+<tr><td>吞吐上限</td><td>与进程同寿</td><td>单 key 约 10 万/s（单分片）</td></tr>
+<tr><td>一致性</td><td>无全局视图</td><td>全局一致</td></tr>
+<tr><td>功能</td><td>熔断、热点、系统自适应</td><td>只有计数</td></tr>
+<tr><td>适用</td><td>自保护、削峰</td><td>全局配额、计费、防刷</td></tr>
+</tbody>
+</table>
+
+<p><strong>正确姿势是两级</strong>：本地粗限挡掉绝大部分，中心精限只看漏网的：</p>
+
+<figure>
+<svg viewBox="0 0 900 246" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="218" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">两级限流架构：本地粗限挡 80%，中心精限收口</text>
+  <!-- 请求 -->
+  <rect x="40" y="96" width="90" height="52" rx="8" fill="#eef2f6" stroke="#d4dae1"/>
+  <text x="85" y="127" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#3d454e">请求</text>
+  <!-- 箭头 -->
+  <polygon points="130,116 152,116 152,110 172,122 152,134 152,128 130,128" fill="#6b7683"/>
+  <!-- 本地 -->
+  <rect x="176" y="80" width="200" height="84" rx="8" fill="#e8f0fb" stroke="#bcd4f2"/>
+  <text x="276" y="106" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1a5fb4">本地令牌桶</text>
+  <text x="276" y="126" text-anchor="middle" font-size="10" fill="#3d454e">阈值 = 配额 × 1.2（放大）</text>
+  <text x="276" y="146" text-anchor="middle" font-size="10" fill="#c62828">挡掉 80% 流量</text>
+  <!-- 箭头 -->
+  <polygon points="376,116 398,116 398,110 418,122 398,134 398,128 376,128" fill="#1a5fb4"/>
+  <!-- 中心 -->
+  <rect x="422" y="80" width="200" height="84" rx="8" fill="#fdf4e3" stroke="#e3c98d"/>
+  <text x="522" y="106" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#9a6400">中心 Lua 计数</text>
+  <text x="522" y="126" text-anchor="middle" font-size="10" fill="#3d454e">全局精确上限</text>
+  <text x="522" y="146" text-anchor="middle" font-size="10" fill="#9a6400">只处理 20%</text>
+  <!-- 箭头 -->
+  <polygon points="622,116 644,116 644,110 664,122 644,134 644,128 622,128" fill="#9a6400"/>
+  <!-- 业务 -->
+  <rect x="668" y="96" width="120" height="52" rx="8" fill="#e9f5ec" stroke="#c2e2cc"/>
+  <text x="728" y="127" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1e7d3c">业务</text>
+  <!-- 底部注释 -->
+  <text x="450" y="196" text-anchor="middle" font-size="10.5" fill="#3d454e">Redis 压力降 5 倍，限流时延不进主链路；Redis 挂掉时本地限流仍兜底</text>
+  <text x="450" y="216" text-anchor="middle" font-size="10" fill="#6b7683">放大系数 = 1 + 可容忍超发比例（可容忍 20% 就放 1.2）</text>
+</svg>
+<figcaption><b>图 7</b> · 两级架构——本地放大 1.2 倍省 Redis 调用，中心精确收口保证不超发太多</figcaption>
+</figure>
+
+<ul>
+  <li><strong>本地阈值为什么放 1.2 倍</strong>：本地限流不知道其他实例的存在，若设成 <code>全局配额 ÷ 实例数</code>，扩容后每实例配额下降，需要重新计算；放大 20% 交给中心精确收口，既省 Redis 调用又不超发太多。</li>
+  <li><strong>Sentinel 的定位</strong>：它不只是限流，是「流量治理组件」（限流 + 熔断 + 系统自适应 + 热点）。单机自保护用它，全局配额用 Redis。<em>不要用 Sentinel 做全局限流</em>——N 个实例各限 1000/s，全局就是 N×1000/s。</li>
+  <li><strong>什么时候可以只有本地</strong>：实例数固定、流量均衡、超发无所谓（如日志采集限速）。<strong>什么时候必须中心</strong>：按用户/租户计费、防刷、有法律或 SLA 承诺的配额。</li>
+</ul>
+
+<h2 id="s09"><span class="n">09</span> 热点限流：参数维度爆炸与自动阈值</h2>
+<p class="lead">按接口限流是粗粒度的，真正的攻击和异常都在参数维度：同一个商品 ID 被刷爆、同一个手机号被撞库、同一个搜索词触发慢查询。</p>
+
+<figure>
+<svg viewBox="0 0 900 232" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="204" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">热点限流三段式：探测 → 定阈 → 生效</text>
+  <rect x="50" y="66" width="230" height="118" rx="8" fill="#e8f0fb" stroke="#bcd4f2"/>
+  <text x="165" y="92" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1a5fb4">① 探测</text>
+  <text x="70" y="118" font-size="10" fill="#3d454e">统计参数访问频次</text>
+  <text x="70" y="138" font-size="10" fill="#3d454e">滑窗 TopK / Count-Min Sketch</text>
+  <text x="70" y="162" font-size="10" fill="#1a5fb4">发现 sku:8888 占 40% 流量</text>
+  <polygon points="280,118 302,118 302,112 322,124 302,136 302,130 280,130" fill="#1a5fb4"/>
+  <rect x="326" y="66" width="230" height="118" rx="8" fill="#fdf4e3" stroke="#e3c98d"/>
+  <text x="441" y="92" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#9a6400">② 定阈</text>
+  <text x="346" y="118" font-size="10" fill="#3d454e">为该参数单独建规则</text>
+  <text x="346" y="138" font-size="10" fill="#3d454e">如 500/s（低于接口 1000/s）</text>
+  <text x="346" y="162" font-size="10" fill="#9a6400">自适应：P99 × 1.5，每 10s 调</text>
+  <polygon points="556,118 578,118 578,112 598,124 578,136 578,130 556,130" fill="#9a6400"/>
+  <rect x="602" y="66" width="248" height="118" rx="8" fill="#e9f5ec" stroke="#c2e2cc"/>
+  <text x="726" y="92" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1e7d3c">③ 生效</text>
+  <text x="622" y="118" font-size="10" fill="#3d454e">命中热点走参数级限流</text>
+  <text x="622" y="138" font-size="10" fill="#3d454e">未命中走接口级限流</text>
+  <text x="622" y="162" font-size="10" fill="#1e7d3c">只给 TopK 建规则，其余兜底</text>
+  <text x="450" y="206" text-anchor="middle" font-size="10" fill="#6b7683">参数归一化（去前导零/大小写）与长度校验是前提，否则换个写法就绕过</text>
+</svg>
+<figcaption><b>图 8</b> · 热点限流三段式——只给 TopK 建规则，是避免维度爆炸的关键</figcaption>
+</figure>
+
+<ul>
+  <li><strong>参数维度的基数账</strong>：商品 ID 可能有 1 亿个，不能给每个都建一条规则。<strong>只给「热点」建规则</strong>——TopK（如前 100 个）+ 默认阈值兜底。Sentinel 的 <code>ParamFlowRule</code> 就是这个思路（基于 LRU Map 缓存热点参数的统计）。</li>
+  <li><strong>热点的自动阈值</strong>：静态阈值跟不上热点变化（秒杀开始瞬间翻 10 倍）。做法是<strong>滑窗统计 + 分位数自适应</strong>：取过去 1 分钟 P99 的 1.5 倍作为当前阈值，每 10 秒调整一次。手动调阈值的人，迟早被自己调的阈值坑。</li>
+  <li><strong>热点限流的两个陷阱</strong>：① 参数归一化（<code>sku=8888</code> 和 <code>sku=08888</code> 是两个 key，攻击者换个写法就绕过）；② 参数取值要防注入（参数本身做过长/含特殊字符会把 Redis key 撑爆）。</li>
+</ul>
+
+<h2 id="s10"><span class="n">10</span> 集群总闸：静态配额浪费 25% 与号段式回收</h2>
+<p class="lead">多实例部署时，「全局每秒 4000 个」怎么分给 4 个实例？最简单是均分：每实例 1000/s。但流量几乎从不均衡：</p>
+
+<figure>
+<svg viewBox="0 0 900 316" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="288" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">静态均分配额：需求不均时浪费 25%</text>
+  <!-- 图例 -->
+  <rect x="560" y="56" width="14" height="10" fill="#1a5fb4" opacity="0.8"/>
+  <text x="580" y="66" font-size="9.5" fill="#3d454e">实际需求</text>
+  <rect x="660" y="56" width="14" height="10" fill="#d4dae1"/>
+  <text x="680" y="66" font-size="9.5" fill="#3d454e">配额（每实例 1000）</text>
+  <!-- 四条：需求 vs 配额 -->
+  <!-- A: 需求 2000 配额 1000 -->
+  <text x="60" y="96" font-size="10.5" font-weight="bold" fill="#3d454e">实例 A</text>
+  <rect x="130" y="82" width="280" height="18" fill="#1a5fb4" opacity="0.8"/>
+  <text x="420" y="96" font-size="10" fill="#1a5fb4">需求 2000</text>
+  <rect x="130" y="102" width="140" height="14" fill="#d4dae1"/>
+  <text x="276" y="113" font-size="9.5" fill="#6b7683">配额 1000 → 放行 1000，拒 1000</text>
+  <!-- B: 需求 500 配额 1000 -->
+  <text x="60" y="146" font-size="10.5" font-weight="bold" fill="#3d454e">实例 B</text>
+  <rect x="130" y="132" width="70" height="18" fill="#1a5fb4" opacity="0.8"/>
+  <text x="210" y="146" font-size="10" fill="#1a5fb4">需求 500</text>
+  <rect x="130" y="152" width="140" height="14" fill="#d4dae1"/>
+  <text x="276" y="163" font-size="9.5" fill="#6b7683">配额 1000 → 放行 500，闲 500</text>
+  <!-- C: 需求 500 -->
+  <text x="60" y="196" font-size="10.5" font-weight="bold" fill="#3d454e">实例 C</text>
+  <rect x="130" y="182" width="70" height="18" fill="#1a5fb4" opacity="0.8"/>
+  <text x="210" y="196" font-size="10" fill="#1a5fb4">需求 500</text>
+  <rect x="130" y="202" width="140" height="14" fill="#d4dae1"/>
+  <text x="276" y="213" font-size="9.5" fill="#6b7683">配额 1000 → 放行 500，闲 500</text>
+  <!-- D: 需求 1000 -->
+  <text x="60" y="246" font-size="10.5" font-weight="bold" fill="#3d454e">实例 D</text>
+  <rect x="130" y="232" width="140" height="18" fill="#1a5fb4" opacity="0.8"/>
+  <text x="280" y="246" font-size="10" fill="#1a5fb4">需求 1000</text>
+  <rect x="130" y="252" width="140" height="14" fill="#d4dae1"/>
+  <text x="276" y="263" font-size="9.5" fill="#6b7683">配额 1000 → 放行 1000，正好</text>
+  <!-- 右侧总结 -->
+  <rect x="560" y="88" width="290" height="112" rx="8" fill="#fdeceb" stroke="#e6b3ae"/>
+  <text x="580" y="114" font-size="11" font-weight="bold" fill="#c62828">静态均分的结果</text>
+  <text x="580" y="140" font-size="10.5" fill="#3d454e">总需求 4000/s，只放行 3000/s</text>
+  <text x="580" y="164" font-size="14" font-weight="bold" fill="#c62828">浪费 25%</text>
+  <text x="580" y="186" font-size="10" fill="#6b7683">中心总闸放 4000（零浪费，但每请求一次 Redis）</text>
+  <!-- 底部 -->
+  <text x="450" y="290" text-anchor="middle" font-size="10.5" fill="#1e7d3c">号段式动态回收后：A:2000 B:500 C:500 D:1000 → 放行 4000，零浪费</text>
+</svg>
+<figcaption><b>图 9</b> · 静态均分的浪费——流量不均是常态，不是异常</figcaption>
+</figure>
+
+<p>仿真结果（<code>exp35/sim.py</code>）：静态均分放行 3000/4000 = <strong>浪费 25%</strong>；中心化总闸放行 4000（零浪费，但每请求一次 Redis）；<strong>号段式动态回收</strong>后放行 4000（零浪费，且中心调用量降一个数量级）。</p>
+
+<p><strong>号段式配额</strong>的做法（与第 16 期的号段发号器同一思想）：</p>
+<ol>
+  <li>每个实例向中心申请一段配额（如 200/s），本地消费。</li>
+  <li>本地配额用到 80% 时提前续期，中心按「谁先申请谁先得 + 闲置回收」分配。</li>
+  <li>中心每秒重算一次：把闲置实例的剩余配额回收，再分给热点实例。</li>
+</ol>
+
+<pre data-lang="java"><code>// 号段式配额：本地消费 + 提前续期 + 闲置回收
+class QuotaSegment {
+    volatile long remaining;      // 当前段剩余
+    volatile long segmentSize;    // 段大小
+    final QuotaCenter center;     // 中心账本
+
+    boolean tryAcquire() {
+        if (remaining &gt; 0) { remaining--; return true; }   // 本地消费，无网络开销
+        return refetchAndRetry();
+    }
+
+    void maybeRefill() {          // 用到 80% 时提前续期
+        if (remaining &lt; segmentSize * 0.2) {
+            long granted = center.renew(segmentSize);      // 中心按闲置回收后分配
+            remaining += granted;
+        }
+    }
+}</code></pre>
+
+<ul>
+  <li><strong>续期时机</strong>：不是用完再申请（会卡一个 RTT），而是剩余 20% 时提前续。<strong>续期阈值 = 申请段大小 × (RTT / 周期)</strong> 的整数倍，保证在配额用完前拿到新配额。</li>
+  <li><strong>扩容缩容</strong>：实例数变化时中心重算均分基数。K8s HPA 扩到 8 个实例，每实例配额自动从 1000 降到 500——<em>配额分配必须跟随拓扑，不能写死</em>。</li>
+  <li><strong>降级路径</strong>：中心不可达时，本地退化为「上次配额 × 1.2」的临时配额，并告警。<strong>宁可超发 20% 也不要全拒</strong>，这是限流器失效模式的正确默认值（与第 6 节的失效设计呼应）。</li>
+</ul>
+
+<h2 id="s11"><span class="n">11</span> 配额维度设计：1 亿计数器 8.2GB 的基数账</h2>
+<p class="lead">限流维度选错，不是精度问题，是内存事故。仿真账（每计数器按 key 32B + value 16B + Redis 开销 40B ≈ 88B 估算）：</p>
+
+<figure>
+<svg viewBox="0 0 900 276" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="250" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">四种维度设计的内存账（对数刻度，每格 10 倍）</text>
+  <!-- 对数轴条形：8.2GB / 0.82GB / 0.86MB -->
+  <!-- 轴：x=200 起，每格 120px = 10 倍 -->
+  <text x="60" y="86" font-size="10.5" fill="#3d454e">用户×接口</text>
+  <rect x="200" y="72" width="480" height="22" fill="#c62828" opacity="0.85"/>
+  <text x="690" y="88" font-size="11" font-weight="bold" fill="#c62828">8.2 GB（1 亿个）</text>
+  <text x="60" y="128" font-size="10.5" fill="#3d454e">只按用户</text>
+  <rect x="200" y="114" width="360" height="22" fill="#9a6400" opacity="0.8"/>
+  <text x="570" y="130" font-size="11" font-weight="bold" fill="#9a6400">0.82 GB（1000 万）</text>
+  <text x="60" y="170" font-size="10.5" fill="#3d454e">分 1024 桶</text>
+  <rect x="200" y="156" width="120" height="22" fill="#1e7d3c" opacity="0.8"/>
+  <text x="330" y="172" font-size="11" font-weight="bold" fill="#1e7d3c">0.86 MB（1.02 万）</text>
+  <text x="60" y="212" font-size="10.5" fill="#3d454e">只按接口</text>
+  <rect x="200" y="198" width="12" height="22" fill="#1a5fb4" opacity="0.8"/>
+  <text x="222" y="214" font-size="11" font-weight="bold" fill="#1a5fb4">880 B（10 个）</text>
+  <!-- 刻度 -->
+  <line x1="200" y1="228" x2="680" y2="228" stroke="#d4dae1"/>
+  <text x="200" y="244" text-anchor="middle" font-size="9" fill="#6b7683">1KB</text>
+  <text x="320" y="244" text-anchor="middle" font-size="9" fill="#6b7683">10KB</text>
+  <text x="440" y="244" text-anchor="middle" font-size="9" fill="#6b7683">1MB</text>
+  <text x="560" y="244" text-anchor="middle" font-size="9" fill="#6b7683">100MB</text>
+  <text x="680" y="244" text-anchor="middle" font-size="9" fill="#6b7683">10GB</text>
+</svg>
+<figcaption><b>图 10</b> · 维度设计的内存账——分桶省 1 万倍，代价是最坏 1024 倍精度误差</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>维度设计</th><th>计数器数量</th><th>内存占用</th><th>精度</th></tr></thead>
+<tbody>
+<tr><td>用户 × 接口（最细）</td><td>1000 万 × 10 = <strong>1 亿</strong></td><td><strong>8.2 GB</strong></td><td>最高</td></tr>
+<tr><td>只按用户</td><td>1000 万</td><td>0.82 GB</td><td>中（接口间互相挤占）</td></tr>
+<tr><td>只按接口</td><td>10</td><td>880 B</td><td>低（用户间互相挤占）</td></tr>
+<tr><td>用户哈希分 1024 桶 × 接口</td><td>1024 × 10 = 1.02 万</td><td><strong>0.86 MB</strong></td><td>低（最坏 1024 倍误差）</td></tr>
+</tbody>
+</table>
+
+<ul>
+  <li><strong>分桶是精度与内存的直接交换</strong>：1024 桶把内存从 8.2GB 压到 0.86MB（省 1 万倍），代价是最坏 1024 倍误差（一个人的行为被摊到 1024 个桶里）。用 <code>hash(userId) % 1024</code> 做桶号，误差是统计性的——大量用户时误差收敛，单个恶意用户仍能带偏整个桶。</li>
+  <li><strong>维度爆炸的判别法</strong>：<code>计数器数 = ∏(各维度基数)</code>。用户 1000 万 × 接口 10 × 租户 100 = 100 亿，直接爆炸。<em>维度相乘之前，先问每个维度是不是真需要独立限流</em>。</li>
+  <li><strong>Redis HASH 折叠</strong>：同一用户多接口的计数器，用 <code>HSET rl:{userId} api1 100 api2 50</code> 存一个 HASH，比多个独立 key 省约 40% 内存（省掉重复的 key 前缀和过期字典开销）。</li>
+  <li><strong>过期与清理</strong>：计数器必须带 TTL（窗口长度的 2~3 倍），否则 1 亿 key 永久堆积。<strong>TTL 是限流器的内存保命绳</strong>，忘了设置就是慢性内存泄漏（第 21 期）。</li>
+</ul>
+<p>维度选择的决策顺序：先按「谁付费」（租户/用户）→ 再按「哪个接口贵」（资源消耗大的接口单独限）→ 最后才考虑「哪个参数热」（热点限流）。反过来做，会先被基数账压死。</p>
+
+<h2 id="s12"><span class="n">12</span> 限流计数与计费对账的衔接</h2>
+<p class="lead">限流放行 ≠ 计费成功，两者的差就是「配额超发」的账。与第 34 期的对账接缝在这里：</p>
+
+<figure>
+<svg viewBox="0 0 900 292" font-family="Microsoft YaHei,sans-serif">
+  <rect x="16" y="14" width="868" height="264" rx="10" fill="#ffffff" stroke="#d4dae1"/>
+  <text x="450" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#1a1d21">限流放行 → 业务成功 → 计费条数 → 对账差异</text>
+  <!-- 漏斗四级 -->
+  <rect x="120" y="58" width="660" height="44" rx="6" fill="#e8f0fb" stroke="#bcd4f2"/>
+  <text x="450" y="85" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1a5fb4">限流放行 10000 次</text>
+  <polygon points="443,104 457,104 457,114 467,114 450,130 433,114 443,114" fill="#1a5fb4"/>
+  <rect x="150" y="132" width="600" height="44" rx="6" fill="#e9f5ec" stroke="#c2e2cc"/>
+  <text x="450" y="159" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1e7d3c">实际成功 9500 次（业务失败/超时/降级约 5%）</text>
+  <polygon points="443,178 457,178 457,188 467,188 450,204 433,188 443,188" fill="#1e7d3c"/>
+  <rect x="180" y="206" width="540" height="44" rx="6" fill="#fdf4e3" stroke="#e3c98d"/>
+  <text x="450" y="233" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#9a6400">计费条数 9400 条（去重/免费额度/单位换算）</text>
+  <!-- 右侧差异 -->
+  <rect x="740" y="206" width="120" height="44" rx="6" fill="#fdeceb" stroke="#e6b3ae"/>
+  <text x="800" y="223" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#c62828">差异 3 条</text>
+  <text x="800" y="241" text-anchor="middle" font-size="10" fill="#c62828">0.03% 常态</text>
+  <text x="450" y="272" text-anchor="middle" font-size="10" fill="#6b7683">三个数各自来自限流决策日志 / 业务埋点 / 计费流水，对账就是把它们对上</text>
+</svg>
+<figcaption><b>图 11</b> · 三个账本的漏斗——差异率 0.001%~0.01% 是常态，超基线 3 倍要停手查系统性原因</figcaption>
+</figure>
+
+<ul>
+  <li><strong>三个数各自来自哪里</strong>：限流放行数来自限流器的计数日志（要埋点，不是 Redis 计数器——Redis 计数器会过期，不能当账）；实际成功数来自业务成功的埋点；计费条数来自计费系统流水。<em>对账就是把这三个数对上</em>，差异率 0.001%~0.01% 是常态（第 34 期的口径），超过 3 倍基线要停手查系统性原因。</li>
+  <li><strong>限流器自己制造的差异</strong>：超发的请求（第 6 节的时钟/RTT 误差）如果被下游记账了，就是「多收钱」；被限流拒绝的请求如果已经预扣费，就是「少服务多收钱」。<strong>限流日志必须记录「决策结果 + 时间戳 + 限流键」</strong>，否则对账时无法区分「被限流拒的」和「业务失败的」。</li>
+  <li><strong>配额的计费语义</strong>：配额是「承诺」不是「预测」。承诺了每天 1000 次，用户用了 990 次但系统因超发只服务了 980 次，差的 10 次要么补偿要么退费——这是 SLA 层面的事，技术上要能从日志里算出来。</li>
+  <li><strong>反向也成立</strong>：计费系统说用户超了配额，限流器说没超。两个数对不上时，先看口径（计费按自然日、限流按滑动窗口，差 1 小时边界很正常）。<em>80% 的「配额纠纷」是口径问题</em>，与第 34 期对账的结论一致。</li>
+</ul>
+<div class="box amber">
+  <div class="h">限流与计费的分层原则</div>
+  <p>限流是「保护性」的，可以容忍 5%~10% 误差；计费是「契约性」的，必须精确。<strong>不要用限流器的计数器直接计费</strong>，计费要用独立的、带持久化的流水表。把两者混在一起，最后既限不准也算不清。</p>
+</div>
+
+<h2 id="s13"><span class="n">13</span> 数字速查（20 条）</h2>
+<table>
+<thead><tr><th>#</th><th>数字</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>2 ms / 2000 个</strong></td><td>固定窗口临界突发，瞬时 100 万/s = 标称 1000 倍</td></tr>
+<tr><td>2</td><td><strong>2.000×</strong></td><td>固定窗口最坏超发上界</td></tr>
+<tr><td>3</td><td><strong>1.999×</strong></td><td>N 格滑窗最坏超发上界（与 N 无关）</td></tr>
+<tr><td>4</td><td><strong>N×</strong></td><td>触发 N 格最坏情形所需的瞬时突发速率倍数</td></tr>
+<tr><td>5</td><td><strong>0%</strong></td><td>均匀流量下 N 格滑窗的误差（误差只在突发时显现）</td></tr>
+<tr><td>6</td><td><strong>burst = 2000</strong></td><td>令牌桶突发上限（仿真：空闲 10s 后 1 秒内放 2049）</td></tr>
+<tr><td>7</td><td><strong>15.0 s</strong></td><td>漏桶排完 5000 突发的时刻（令牌桶 10.05s）</td></tr>
+<tr><td>8</td><td><strong>1.2 倍</strong></td><td>本地粗限的放大系数（1 + 可容忍超发比例）</td></tr>
+<tr><td>9</td><td><strong>Δ × rate</strong></td><td>时钟漂移 Δ 的多补令牌数</td></tr>
+<tr><td>10</td><td><strong>100ms → 10%</strong></td><td>时钟漂移 100ms 在 rate=10000/s 时的超发</td></tr>
+<tr><td>11</td><td><strong>rate × RTT</strong></td><td>在途请求超发量</td></tr>
+<tr><td>12</td><td><strong>50ms → 5%</strong></td><td>RTT 50ms 在 rate=10000/s 时的超发</td></tr>
+<tr><td>13</td><td><strong>约 10 万/s</strong></td><td>单 Redis 分片单 key 的计数上限</td></tr>
+<tr><td>14</td><td><strong>25%</strong></td><td>4 实例静态均分配额、流量不均时的浪费</td></tr>
+<tr><td>15</td><td><strong>80%</strong></td><td>号段式配额的续期触发线</td></tr>
+<tr><td>16</td><td><strong>88 B</strong></td><td>单计数器内存（key 32 + value 16 + 开销 40）</td></tr>
+<tr><td>17</td><td><strong>1 亿 = 8.2 GB</strong></td><td>1000 万用户 × 10 接口的计数器内存</td></tr>
+<tr><td>18</td><td><strong>1024 倍</strong></td><td>分 1024 桶的最坏精度误差</td></tr>
+<tr><td>19</td><td><strong>0.86 MB</strong></td><td>分桶后内存（省 1 万倍）</td></tr>
+<tr><td>20</td><td><strong>0.001%~0.01%</strong></td><td>限流计数与计费的常态差异率（超 3 倍要停手）</td></tr>
+</tbody>
+</table>
+
+<h2 id="s14"><span class="n">14</span> 十四条问答</h2>
+
+<div class="qa"><div class="q">固定窗口最坏能超发多少？为什么？</div><div class="a">窗口切换瞬间，上个窗口末尾的流量和下个窗口开头的流量在极短时间内叠加，真实 1s 窗口内最多放过 2 倍限额。仿真：2ms 内放行 2000 个（limit=1000/s），瞬时速率达 100 万/s。</div></div>
+<div class="qa"><div class="q">把滑动窗口的桶调细（N 调大）能消除超发吗？</div><div class="a">不能。N 格近似的最坏超发上界恒为 2 倍，与 N 无关（仿真 N=2/4/10/20 全部 1.999 倍）。N 只改变触发最坏情形所需的瞬时突发速率（从 2 倍抬到 N 倍）。要零超发只能用精确滑窗（时间戳队列）或令牌桶。</div></div>
+<div class="qa"><div class="q">令牌桶的 burst 设多大合适？</div><div class="a">burst ≥ 单次业务批处理需要的请求数（否则正常批处理被自己限死），同时 burst ≤ 下游瞬时能扛的量（否则突发打挂下游）。burst 是上下游之间的契约，不是随便填的数。</div></div>
+<div class="qa"><div class="q">漏桶和令牌桶怎么选？</div><div class="a">下游是匀速消化型（数据库写、第三方限速）用漏桶；上游是人类行为型（点击、搜索、API）用令牌桶。把漏桶用在用户请求上，等于把正常突发变成排队和超时（触发第 30 期的排队相变）。</div></div>
+<div class="qa"><div class="q">分布式限流最主要的误差来自哪里？</div><div class="a">三个：时钟漂移（Δ × rate，100ms 漂移 = 10% 超发）、在途请求（rate × RTT，50ms RTT = 5% 超发）、单点失效模式。最便宜的消减是不用调用方时间戳，改用 Redis 服务器时间。</div></div>
+<div class="qa"><div class="q">INCR + EXPIRE 两步限流有什么问题？</div><div class="a">非原子。INCR 成功后进程崩溃，key 永不过期，该用户被永久限流。判别症状：某些 key 的 TTL 是 -1。必须用 Lua 脚本原子化。</div></div>
+<div class="qa"><div class="q">Redis Cluster 下写 Lua 脚本要注意什么？</div><div class="a">多 key 脚本必须用 HASH_TAG（如 <code>rl:{1001}:api</code>）保证落到同一槽，否则报 CROSSSLOT。单 key 脚本无此问题。</div></div>
+<div class="qa"><div class="q">Sentinel 能做全局限流吗？</div><div class="a">不能。Sentinel 是单机限流，N 个实例各限 1000/s，全局就是 N×1000/s。全局限流要中心计数（Redis+Lua）或配额分发。Sentinel 的定位是流量治理（限流+熔断+自适应+热点）。</div></div>
+<div class="qa"><div class="q">本地粗限的阈值为什么要放大 1.2 倍？</div><div class="a">本地不知道其他实例的存在，设成「全局配额 ÷ 实例数」会在扩容时失效。放大 20% 交给中心精确收口，既省 Redis 调用又不超发太多。放大系数 = 1 + 可容忍超发比例。</div></div>
+<div class="qa"><div class="q">热点限流怎么做才不会维度爆炸？</div><div class="a">只给 TopK 热点参数建规则（如前 100 个），其余走默认阈值。用 Count-Min Sketch 或 LRU 统计频次，滑窗分位数自适应阈值。参数要归一化（去前导零、大小写统一），否则换个写法就绕过。</div></div>
+<div class="qa"><div class="q">集群配额静态均分有什么问题？</div><div class="a">流量几乎从不均衡。仿真：4 实例需求 2000/500/500/1000，静态均分（各 1000）只放行 3000，浪费 25%。解法是号段式动态回收：本地领配额消费，中心每秒把闲置配额回收再分给热点实例。</div></div>
+<div class="qa"><div class="q">限流计数器的内存怎么算？</div><div class="a">内存 = 计数器数 × 单个 88B。1000 万用户 × 10 接口 = 1 亿计数器 = 8.2GB。分 1024 桶可压到 0.86MB，代价是最坏 1024 倍误差。Redis HASH 折叠同一用户的多接口计数器可再省 40%。</div></div>
+<div class="qa"><div class="q">限流器的失效模式该怎么设计？</div><div class="a">显式设计，不能默认。Redis 挂了全放行等于撤保护，全拒等于 Redis 成为全局单点。推荐：本地限流兜底（退化为上次配额 × 1.2），并告警。宁可超发 20% 也不要全拒。</div></div>
+<div class="qa"><div class="q">限流计数能直接用来计费吗？</div><div class="a">不能。限流是保护性的（容忍 5%~10% 误差），计费是契约性的（必须精确）。计费要用独立的持久化流水表。两者混用的后果是既限不准也算不清。对账时三个数（限流放行 / 业务成功 / 计费条数）要能分别对上，差异率超基线 3 倍要停手查系统性原因（第 34 期）。</div></div>
+
+<h2 id="s15"><span class="n">15</span> 三道模拟面试（四档对照）</h2>
+
+<div class="mt">
+  <div class="qh"><span>题 1</span>我们的接口限流用了 INCR + EXPIRE 的固定窗口，QPS 3000。压测时发现下游 DB 偶发被打挂，但限流日志显示没有超发。你怎么排查？</div>
+  <div class="lv l1"><span class="lb">不及格</span>「把限流阈值调低一点」——没找到根因，调低阈值只是把用户挡在门外，DB 该挂还是挂。</div>
+  <div class="lv l2"><span class="lb">及格</span>「看看是不是限流本身有问题」——方向对，但没有具体怀疑点。</div>
+  <div class="lv l3"><span class="lb">良好</span>「怀疑固定窗口的临界突发。在窗口切换瞬间（整秒边界），上个窗口末尾和下个窗口开头的流量叠加，2ms 内可能放过 2 倍限额（6000 个），瞬时速率足以打挂 DB。先看 DB 慢查询日志的时间分布是否聚集在整秒边界，再看网关的每 10ms 粒度流量图。」</div>
+  <div class="lv l4"><span class="lb">优秀</span>在良好基础上补：① 用仿真/回放复现：把 3000 QPS 的请求在 0.999s 和 1.001s 各打一半，量一下 DB 的瞬时 QPS（预期 6000/2ms = 300 万/s 级冲击）；② 指出 INCR+EXPIRE 非原子的连带风险（key 永不过期）；③ 给两步修复：短期把固定窗口换令牌桶 Lua（burst 设 1.5 倍均值），长期改两级架构（本地粗限 + 中心精限），并把限流决策日志（含时间戳、限流键、结果）埋点以备对账；④ 验收标准：改完后 DB 的每 10ms 粒度流量方差下降，且限流放行数与业务成功数的差异率 &lt; 0.01%。</div>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>题 2</span>公司有 20 个实例，要做「每个企业租户每天最多 10 万次 API 调用」的配额。你怎么设计？</div>
+  <div class="lv l1"><span class="lb">不及格</span>「每个实例用 Guava RateLimiter 限 5000/s」——没算总量，且 10 万次/天是配额不是速率，概念就错了。</div>
+  <div class="lv l2"><span class="lb">及格</span>「用 Redis 计数，key 是租户 ID，每天清零」——方向对，但没考虑内存、精度和 Redis 挂掉的降级。</div>
+  <div class="lv l3"><span class="lb">良好</span>「按租户建计数器（key=quota:{tenantId}:{yyyyMMdd}，TTL 2 天），Lua 原子 INCR+EXPIRE。10 万租户 = 10 万 key ≈ 8.8MB（88B/个），内存可控。用号段式分配给 20 个实例（每实例先领 5000 次配额，用到 80% 续期），中心每秒回收闲置配额。」</div>
+  <div class="lv l4"><span class="lb">优秀</span>在良好基础上补：① 指出「每天 10 万次」是配额不是速率，要区分「平滑限流」和「日累计配额」两个维度——平滑用令牌桶（rate = 10 万/86400 ≈ 1.2/s，burst=100），累计用计数器；② 号段式解决流量不均（仿真：静态均分浪费 25%）；③ 降级路径：Redis 不可达时本地退化为上次配额 × 1.2 并告警；④ 计费衔接：限流决策日志与计费流水按日对账，差异率 &gt; 0.01% 停手查口径；⑤ 边界情况：跨日边界的时区统一、配额用尽的语义（拒绝/排队/降级到免费额度）要和产品确认。</div>
+</div>
+
+<div class="mt">
+  <div class="qh"><span>题 3</span>Sentinel 报警说某接口 QPS 10000 触发限流，但监控显示整个集群才跑了 8000。数据对不上，可能是什么原因？</div>
+  <div class="lv l1"><span class="lb">不及格</span>「监控不准」——一句话打发，没有排查思路。</div>
+  <div class="lv l2"><span class="lb">及格</span>「可能限流阈值配小了」——只看到表象。</div>
+  <div class="lv l3"><span class="lb">良好</span>「三个方向：① 口径差异——Sentinel 统计的是单机 QPS 还是集群 QPS？单机 10000 / 20 实例 = 500/实例，监控的 8000 是集群总量，两个数不在一个维度上；② 时间窗差异——Sentinel 用滑动窗口（默认 1s），监控可能是 1 分钟均值，突发被抹平；③ 限流统计的是进入的请求，监控统计的是成功返回的，中间有超时/失败被扣掉。」</div>
+  <div class="lv l4"><span class="lb">优秀</span>在良好基础上补：① 指出 N 格滑窗（Sentinel 默认 2 桶）在桶边界最坏超发 2 倍，瞬时突发时统计数可能虚高，但这里更可能是口径问题不是算法问题；② 给出对齐方法：把 Sentinel 的 <code>clusterNode.totalRequest()</code> 与网关的 access log 按同一时间戳（秒级）逐秒对比，找出差异最大的那一秒；③ 如果是集群限流误用（每实例各限 10000），给出两级架构的修复（本地放大 1.2 倍 + 中心精确收口）；④ 复盘落成监控规范：限流指标必须标注维度（单机/集群）、窗口（1s/1min）、口径（进入/成功），否则永远对不上；⑤ 补一句：QPS 这个词本身就有歧义（每秒请求数/查询数/事务数），团队内要先统一定义。</div>
+</div>
+
+<h2 id="s16"><span class="n">16</span> 35 期地图与下期预告</h2>
+<p>35 期下来，Java 后端面试的主线已经覆盖完：</p>
+<ul>
+  <li><strong>Java 语言与底层</strong>：01 HashMap / 03 并发 / 13 类加载与新特性 / 14 集合 / 19 NIO·Netty / 20 线程池 / 22 JIT / 23 泛型反射代理 / 26 字节码 Agent</li>
+  <li><strong>JVM</strong>：02 GC / 12 调优 / 21 内存泄漏 / 32 容器边界</li>
+  <li><strong>框架</strong>：04 Spring / 15 Spring Boot / 24 MyBatis / 27 依赖与模块化</li>
+  <li><strong>数据与存储</strong>：05 MySQL / 06 Redis / 16 分库分表 / 17 缓存一致性 / 25 Elasticsearch</li>
+  <li><strong>分布式</strong>：07 MQ 与分布式事务 / 08 Spring Cloud / 18 幂等 / 29 共识 / 30 超时重试 / 31 连接池 / 34 一致性与对账 / 35 限流与配额</li>
+  <li><strong>工程与质量</strong>：09 排查 / 10 场景设计 / 11 设计模式 / 28 可观测性 / 33 认证授权与会话</li>
+</ul>
+<p>本期与前后期的接缝：08 讲过四种限流算法的定义和 Sentinel 的 LeapArray 结构，35 把「N 格滑窗最坏超发 2 倍与 N 无关」这个数学边界算清楚，并把单机算法接到分布式配额治理上；30 讲过容量与排队（Little's Law、ρ≈0.71），35 的「阈值 = 压测拐点 × 0.8」正是同一思想在限流域的应用；34 讲过对账四层，35 补上「限流计数 ≠ 计费条数」的配额对账层，把两个账本接上。<em>幂等（18 期）管「重复请求」，限流（35 期）管「请求速率」，配额（35 期）管「累计用量」——三者是流量治理的三条正交轴</em>。</p>
+
+<div class="next">
+  <strong>下期建议主题：第 36 期 分布式任务调度与定时任务</strong>（cron 触发的时区与错过补偿 / 调度脑裂与选主 / 分片任务的幂等与失败转移 / 任务重试与告警 / xxl-job 与 ElasticJob 的取舍），可在文末预告。
+</div>
+
+<div class="foot">
+  <p>Java 面试深挖 · 第 35 期 · 限流与配额治理深水区｜数字口径：exp35/sim.py 离散事件仿真（固定窗口 / N 格滑窗 / 令牌桶 / 漏桶 / 集群配额 / 计数器基数），均匀流量对齐检查通过后引用。正文数字均可由算式复核。</p>
+</div>
+
+</div>
+
+<script>
+(function () {
+  function esc(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  var KW = 'abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|do|double|else|enum|extends|final|finally|float|for|if|implements|import|instanceof|int|interface|long|native|new|package|private|protected|public|return|short|static|strictfp|super|switch|synchronized|this|throw|throws|transient|try|void|volatile|while|true|false|null|var|record|String|Integer|Map|List|Object|System|Thread|Math|Duration|TimeUnit|Callable|Future|CompletableFuture|ConcurrentHashMap|RateLimiter|SlideWindow|QuotaSegment|QuotaCenter|volatile|synchronized|local|redis|call|tonumber|math|HMGET|HMSET|PEXPIRE|INCR|EXPIRE|ZADD|ZCARD|ZREMRANGEBYSCORE|SELECT|FROM|WHERE|LIMIT|BY|sum|rate';
+  var RE = new RegExp('(\\/\\/[^\\n]*)|("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')|(\\b(?:' + KW + ')\\b)|(\\b\\d+(?:\\.\\d+)?\\b)', 'g');
+  document.querySelectorAll('pre code').forEach(function (el) {
+    var t = el.textContent, out = '', last = 0, m;
+    RE.lastIndex = 0;
+    while ((m = RE.exec(t)) !== null) {
+      out += esc(t.slice(last, m.index));
+      var cls = m[1] ? 'c' : (m[2] ? 's' : (m[3] ? 'k' : 'n'));
+      out += '<span class="' + cls + '">' + esc(m[0]) + '</span>';
+      last = m.index + m[0].length;
+      if (m[0].length === 0) RE.lastIndex++;
+    }
+    out += esc(t.slice(last));
+    el.innerHTML = out;
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+[14:40:13] probe connection closed (active close on client), polling for TIME_WAIT on :18038
+[14:40:13] not seen yet at +0s
+[14:40:33] not seen yet at +20s
+[14:40:53] not seen yet at +40s
+[14:41:13] not seen yet at +60s
+[14:41:33] not seen yet at +80s
+[14:41:53] not seen yet at +100s
+[14:42:13] not seen yet at +120s
+[14:42:33] not seen yet at +140s
+[14:42:53] not seen yet at +160s
+[14:43:14] not seen yet at +180s
+[14:43:34] not seen yet at +200s
+[14:43:54] not seen yet at +220s
+[14:44:14] not seen yet at +240s
+[14:44:34] not seen yet at +260s
+[14:44:54] not seen yet at +280s
+[14:45:14] not seen yet at +300s
+[14:45:34] not seen yet at +320s
+[14:45:54] timeout at +340s (still present or never seen)
+[14:47:14] probe connection closed (active close on client), polling for TIME_WAIT on :18038
+[14:47:14] TIME_WAIT present at +0s
+[14:47:34] TIME_WAIT present at +20s
+[14:47:54] TIME_WAIT present at +40s
+[14:48:14] TIME_WAIT present at +60s
+[14:48:34] TIME_WAIT present at +80s
+[14:48:54] TIME_WAIT present at +100s
+[14:49:14] TIME_WAIT GONE at +120s  <- duration measured

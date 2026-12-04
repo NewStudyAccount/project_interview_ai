@@ -1,0 +1,112 @@
+<h2>L2 变更耦合矩阵：拆分的第一性原理</h2>
+<p>拆服务的本质是<b>把「一起变的东西」放一起，把「独立变的东西」切开</b>。最硬的度量是 git 共变更：两个模块在同一提交/同一发布单里被改动的频率。</p>
+
+<h3>共变更怎么取</h3>
+<pre class="code"><span class="cm"># 从 git 历史提取模块共变更矩阵（8 模块,90 天窗口）</span>
+<span class="kw">from</span> collections <span class="kw">import</span> defaultdict
+<span class="kw">import</span> subprocess, itertools
+log = subprocess.check_output(
+    [<span class="str">"git"</span>, <span class="str">"log"</span>, <span class="str">"--since=90.days"</span>, <span class="str">"--name-only"</span>, <span class="str">"--pretty=format:"</span>]).decode()
+cur, pairs = set(), defaultdict(<span class="kw">int</span>)
+<span class="kw">for</span> line <span class="kw">in</span> log.splitlines() + [<span class="str">""</span>]:
+    <span class="kw">if</span> line.strip():
+        cur.add(module_of(line))          <span class="cm"># module_of: 路径前缀 → 模块名</span>
+    <span class="kw">elif</span> len(cur) &gt; 1:                    <span class="cm"># 一个提交改了多个模块 → 共变更</span>
+        <span class="kw">for</span> a, b <span class="kw">in</span> itertools.combinations(sorted(cur), 2):
+            pairs[(a, b)] += 1
+        cur = set()</pre>
+
+<h3>exp41 实测：8 模块矩阵与 35 种切法</h3>
+<p>电商单体 8 模块（订单/商品/履约/营销/用户/支付/库存/报表），90 天共变更矩阵算出的硬数字：</p>
+<ul>
+<li>两两接口对 28 对，<b>强耦合对（月共变更 ≥46 次）10 对</b>，耦合指数 35.0</li>
+<li>耦合放大器是<b>库存</b>（与商品 92、订单 82、履约 74、报表 83）和<b>报表</b>（与订单 90、库存 83）——它们不显眼但把所有域缝在一起</li>
+<li>均衡二分枚举全部 35 种切法：<b>最优切法跨域共变更 386（39.3%），最差 742（75.6%），相差 1.92 倍</b></li>
+<li>直觉切法「交易域(订单商品履约库存) | 支撑域(营销用户支付报表)」恰好撞中最优 386；把库存换出交易域立刻劣化到 539（54.9%）</li>
+<li><b>最关键的结论：即使最优切法，仍有 39.3% 的共变更质量在跨域边界上。</b>二分前不做解耦，拆完就是分布式单体——两组人天天跨域联改</li>
+<li>解法：把跨域同步调用改领域事件（事件化），实测把跨域质量砍 60%（386→154）后再拆，边界才立得住</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 900 470" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, sans-serif">
+  <rect x="0" y="0" width="900" height="470" fill="#ffffff"/>
+  <text x="450" y="28" font-size="14.5" font-weight="bold" text-anchor="middle" fill="#1f2328">8 模块共变更矩阵（次/月 · 90 天窗口 · 共变更指数 35.0）</text>
+  <text x="170" y="58" font-size="10" fill="#57606a">列 → 被共同改动模块</text>
+  <g font-size="10.5" text-anchor="middle" fill="#1f2328">
+    <text x="198" y="76">订单</text><text x="254" y="76">商品</text><text x="310" y="76">履约</text><text x="366" y="76">营销</text>
+    <text x="422" y="76">用户</text><text x="478" y="76">支付</text><text x="534" y="76">库存</text><text x="590" y="76">报表</text>
+  </g>
+  <g font-size="10.5" text-anchor="end" fill="#1f2328">
+    <text x="162" y="106">订单</text><text x="162" y="142">商品</text><text x="162" y="178">履约</text><text x="162" y="214">营销</text>
+    <text x="162" y="250">用户</text><text x="162" y="286">支付</text><text x="162" y="322">库存</text><text x="162" y="358">报表</text>
+  </g>
+  <g stroke="#ffffff" stroke-width="1">
+    <rect x="170" y="88" width="56" height="36" fill="#f6f8fa"/><rect x="226" y="88" width="56" height="36" fill="#f5a04c"/><rect x="282" y="88" width="56" height="36" fill="#f5a04c"/><rect x="338" y="88" width="56" height="36" fill="#ffe8c2"/><rect x="394" y="88" width="56" height="36" fill="#f5a04c"/><rect x="450" y="88" width="56" height="36" fill="#ffe8c2"/><rect x="506" y="88" width="56" height="36" fill="#e5533d"/><rect x="562" y="88" width="56" height="36" fill="#e5533d"/>
+    <rect x="170" y="124" width="56" height="36" fill="#f5a04c"/><rect x="226" y="124" width="56" height="36" fill="#f6f8fa"/><rect x="282" y="124" width="56" height="36" fill="#ffe8c2"/><rect x="338" y="124" width="56" height="36" fill="#eef2f6"/><rect x="394" y="124" width="56" height="36" fill="#ffe8c2"/><rect x="450" y="124" width="56" height="36" fill="#eef2f6"/><rect x="506" y="124" width="56" height="36" fill="#e5533d"/><rect x="562" y="124" width="56" height="36" fill="#eef2f6"/>
+    <rect x="170" y="160" width="56" height="36" fill="#f5a04c"/><rect x="226" y="160" width="56" height="36" fill="#ffe8c2"/><rect x="282" y="160" width="56" height="36" fill="#f6f8fa"/><rect x="338" y="160" width="56" height="36" fill="#ffe8c2"/><rect x="394" y="160" width="56" height="36" fill="#eef2f6"/><rect x="450" y="160" width="56" height="36" fill="#ffffff"/><rect x="506" y="160" width="56" height="36" fill="#e5533d"/><rect x="562" y="160" width="56" height="36" fill="#ffffff"/>
+    <rect x="170" y="196" width="56" height="36" fill="#ffe8c2"/><rect x="226" y="196" width="56" height="36" fill="#eef2f6"/><rect x="282" y="196" width="56" height="36" fill="#ffe8c2"/><rect x="338" y="196" width="56" height="36" fill="#f6f8fa"/><rect x="394" y="196" width="56" height="36" fill="#f5a04c"/><rect x="450" y="196" width="56" height="36" fill="#eef2f6"/><rect x="506" y="196" width="56" height="36" fill="#ffffff"/><rect x="562" y="196" width="56" height="36" fill="#ffe8c2"/>
+    <rect x="170" y="232" width="56" height="36" fill="#f5a04c"/><rect x="226" y="232" width="56" height="36" fill="#ffe8c2"/><rect x="282" y="232" width="56" height="36" fill="#eef2f6"/><rect x="338" y="232" width="56" height="36" fill="#f5a04c"/><rect x="394" y="232" width="56" height="36" fill="#f6f8fa"/><rect x="450" y="232" width="56" height="36" fill="#e5533d"/><rect x="506" y="232" width="56" height="36" fill="#eef2f6"/><rect x="562" y="232" width="56" height="36" fill="#eef2f6"/>
+    <rect x="170" y="268" width="56" height="36" fill="#ffe8c2"/><rect x="226" y="268" width="56" height="36" fill="#eef2f6"/><rect x="282" y="268" width="56" height="36" fill="#ffffff"/><rect x="338" y="268" width="56" height="36" fill="#eef2f6"/><rect x="394" y="268" width="56" height="36" fill="#e5533d"/><rect x="450" y="268" width="56" height="36" fill="#f6f8fa"/><rect x="506" y="268" width="56" height="36" fill="#ffe8c2"/><rect x="562" y="268" width="56" height="36" fill="#ffffff"/>
+    <rect x="170" y="304" width="56" height="36" fill="#e5533d"/><rect x="226" y="304" width="56" height="36" fill="#e5533d"/><rect x="282" y="304" width="56" height="36" fill="#e5533d"/><rect x="338" y="304" width="56" height="36" fill="#ffffff"/><rect x="394" y="304" width="56" height="36" fill="#eef2f6"/><rect x="450" y="304" width="56" height="36" fill="#ffe8c2"/><rect x="506" y="304" width="56" height="36" fill="#f6f8fa"/><rect x="562" y="304" width="56" height="36" fill="#e5533d"/>
+    <rect x="170" y="340" width="56" height="36" fill="#e5533d"/><rect x="226" y="340" width="56" height="36" fill="#eef2f6"/><rect x="282" y="340" width="56" height="36" fill="#ffffff"/><rect x="338" y="340" width="56" height="36" fill="#ffe8c2"/><rect x="394" y="340" width="56" height="36" fill="#eef2f6"/><rect x="450" y="340" width="56" height="36" fill="#ffffff"/><rect x="506" y="340" width="56" height="36" fill="#e5533d"/><rect x="562" y="340" width="56" height="36" fill="#f6f8fa"/>
+  </g>
+  <g font-size="10.5" text-anchor="middle">
+    <text x="198" y="111" fill="#57606a">—</text><text x="254" y="111" fill="#1f2328">70</text><text x="310" y="111" fill="#1f2328">67</text><text x="366" y="111" fill="#1f2328">25</text><text x="422" y="111" fill="#1f2328">56</text><text x="478" y="111" fill="#1f2328">30</text><text x="534" y="111" fill="#ffffff">82</text><text x="590" y="111" fill="#ffffff">90</text>
+    <text x="198" y="147" fill="#1f2328">70</text><text x="254" y="147" fill="#57606a">—</text><text x="310" y="147" fill="#1f2328">27</text><text x="366" y="147" fill="#1f2328">8</text><text x="422" y="147" fill="#1f2328">26</text><text x="478" y="147" fill="#1f2328">6</text><text x="534" y="147" fill="#ffffff">92</text><text x="590" y="147" fill="#1f2328">9</text>
+    <text x="198" y="183" fill="#1f2328">67</text><text x="254" y="183" fill="#1f2328">27</text><text x="310" y="183" fill="#57606a">—</text><text x="366" y="183" fill="#1f2328">18</text><text x="422" y="183" fill="#1f2328">3</text><text x="478" y="183" fill="#1f2328">0</text><text x="534" y="183" fill="#ffffff">74</text><text x="590" y="183" fill="#1f2328">2</text>
+    <text x="198" y="219" fill="#1f2328">25</text><text x="254" y="219" fill="#1f2328">8</text><text x="310" y="219" fill="#1f2328">18</text><text x="366" y="219" fill="#57606a">—</text><text x="422" y="219" fill="#1f2328">55</text><text x="478" y="219" fill="#1f2328">5</text><text x="534" y="219" fill="#1f2328">2</text><text x="590" y="219" fill="#1f2328">26</text>
+    <text x="198" y="255" fill="#1f2328">56</text><text x="254" y="255" fill="#1f2328">26</text><text x="310" y="255" fill="#1f2328">3</text><text x="366" y="255" fill="#1f2328">55</text><text x="422" y="255" fill="#57606a">—</text><text x="478" y="255" fill="#ffffff">87</text><text x="534" y="255" fill="#1f2328">9</text><text x="590" y="255" fill="#1f2328">9</text>
+    <text x="198" y="291" fill="#1f2328">30</text><text x="254" y="291" fill="#1f2328">6</text><text x="310" y="291" fill="#1f2328">0</text><text x="366" y="291" fill="#1f2328">5</text><text x="422" y="291" fill="#ffffff">87</text><text x="478" y="291" fill="#57606a">—</text><text x="534" y="291" fill="#1f2328">19</text><text x="590" y="291" fill="#1f2328">1</text>
+    <text x="198" y="327" fill="#ffffff">82</text><text x="254" y="327" fill="#ffffff">92</text><text x="310" y="327" fill="#ffffff">74</text><text x="366" y="327" fill="#1f2328">2</text><text x="422" y="327" fill="#1f2328">9</text><text x="478" y="327" fill="#1f2328">19</text><text x="534" y="327" fill="#57606a">—</text><text x="590" y="327" fill="#ffffff">83</text>
+    <text x="198" y="363" fill="#ffffff">90</text><text x="254" y="363" fill="#1f2328">9</text><text x="310" y="363" fill="#1f2328">2</text><text x="366" y="363" fill="#1f2328">26</text><text x="422" y="363" fill="#1f2328">9</text><text x="478" y="363" fill="#1f2328">1</text><text x="534" y="363" fill="#ffffff">83</text><text x="590" y="363" fill="#57606a">—</text>
+  </g>
+  <g font-size="10" text-anchor="start">
+    <rect x="660" y="90" width="18" height="12" fill="#eef2f6" stroke="#d0d7de"/><text x="684" y="100" fill="#57606a">0–9 次/月</text>
+    <rect x="660" y="112" width="18" height="12" fill="#ffe8c2" stroke="#d0d7de"/><text x="684" y="122" fill="#57606a">10–45</text>
+    <rect x="660" y="134" width="18" height="12" fill="#f5a04c" stroke="#d0d7de"/><text x="684" y="144" fill="#57606a">46–70（热耦合）</text>
+    <rect x="660" y="156" width="18" height="12" fill="#e5533d" stroke="#d0d7de"/><text x="684" y="166" fill="#57606a">71+（强耦合对）</text>
+    <text x="660" y="200" fill="#bc4c00" font-size="10.5" font-weight="bold">耦合放大器</text>
+    <text x="660" y="218" fill="#1f2328">库存 × 商品 92</text>
+    <text x="660" y="236" fill="#1f2328">库存 × 报表 83</text>
+    <text x="660" y="254" fill="#1f2328">用户 × 支付 87</text>
+    <text x="660" y="272" fill="#1f2328">订单 × 报表 90</text>
+    <text x="660" y="300" fill="#0969da" font-size="10.5" font-weight="bold">最优切法仍留</text>
+    <text x="660" y="318" fill="#0969da" font-size="13" font-weight="bold">39.3% 跨域</text>
+    <text x="660" y="336" fill="#57606a">共变更质量</text>
+    <text x="660" y="358" fill="#57606a">28 对接口 · 热耦合 10 对</text>
+  </g>
+  <text x="450" y="410" font-size="10.5" text-anchor="middle" fill="#57606a">颜色越深 = 两模块越常在同一个提交里被改动 = 越不该切到边界两侧</text>
+  <text x="450" y="434" font-size="10.5" text-anchor="middle" fill="#cf222e" font-weight="bold">把库存/报表这类放大器切到边界上反复穿越 = 最差切法 742（75.6%）的共同特征</text>
+</svg>
+<figcaption>图 2 · 8 模块共变更矩阵热力图（exp41/model.py，seed=41，月共变更次数）</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, sans-serif">
+  <rect x="0" y="0" width="900" height="330" fill="#ffffff"/>
+  <text x="450" y="28" font-size="14.5" font-weight="bold" text-anchor="middle" fill="#1f2328">35 种均衡切法的跨域共变更质量（总质量 981）</text>
+  <g font-size="11" text-anchor="end" fill="#1f2328">
+    <text x="232" y="82">最优切法</text>
+    <text x="232" y="132">换出库存</text>
+    <text x="232" y="182">最差切法</text>
+    <text x="232" y="232">事件化后</text>
+  </g>
+  <rect x="240" y="62" width="291" height="28" fill="#1a7f37" stroke="#1a7f37"/>
+  <rect x="240" y="112" width="407" height="28" fill="#f59e0b" stroke="#d97706"/>
+  <rect x="240" y="162" width="560" height="28" fill="#e5533d" stroke="#cf222e"/>
+  <rect x="240" y="212" width="116" height="28" fill="#4f8ff7" stroke="#0969da"/>
+  <g font-size="11" font-weight="bold" text-anchor="start" fill="#ffffff">
+    <text x="252" y="81">386（39.3%）</text>
+    <text x="252" y="131">539（54.9%）</text>
+    <text x="252" y="181">742（75.6%）</text>
+    <text x="252" y="231">154（15.7%）</text>
+  </g>
+  <line x1="351" y1="52" x2="351" y2="252" stroke="#cf222e" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <polygon points="351,252 345,242 357,242" fill="#cf222e"/>
+  <text x="357" y="270" font-size="10" fill="#cf222e">验收线 15%（147）：跨域质量降到线内才动手拆</text>
+  <text x="240" y="300" font-size="10.5" fill="#57606a">最优/最差差 1.92 倍 · 事件化（同步调用改领域事件）实测砍 60%：386 → 154</text>
+</svg>
+<figcaption>图 3 · 同一个单体，切法不同跨域耦合差 1.92 倍；事件化解耦是拆分的前置动作（exp41/partition.py）</figcaption>
+</figure>
+
+<div class="box warn">先画共变更矩阵再画服务边界，最优与最差切法差 1.92 倍；矩阵显示 39% 跨域残留时先事件化解耦（砍 60%）再动手，这是「怎么拆」一节（L6）的全部前提。</div>

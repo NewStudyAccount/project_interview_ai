@@ -1,0 +1,87 @@
+<h2>L15 三道模拟面试题</h2>
+
+<h3>模拟题 1：你们的服务是怎么拆的？为什么这么拆？（追问：拆错了怎么办）</h3>
+<ul class="tier">
+<li><b>不及格</b>：按微服务最佳实践拆的，一个服务一个库。无判据无数字。</li>
+<li><b>及格</b>：按业务域拆成订单、支付、履约，各域独立发布。有边界，无度量、无顺序。</li>
+<li><b>良好</b>：先算共变更矩阵（8 模块 28 对，强耦合 10 对），支付域 split_score 3.95 先拆、内部工具域 0.9 不拆；拆前事件化解耦把跨域共变更 39.3% 砍到 15% 以下，再按绞杀者四档切流量（800→200→30→0 ppm）。判据、数字、顺序齐。</li>
+<li><b>优秀</b>：良好 + 追问应对（「订单域 3.45 属于可拆可不拆，我们选绞杀者渐进，第一个季度只切 1% 影子流量」）+ 拆错的预案（「merge_signal 是镜像指标，营销活动域 4.55 我们合回来了，7 跳 34.9ms 降到 3 跳 17.1ms」）+ 边界守法（「ArchUnit 挡模块互相伸手，合并/拆分都靠测试红灯守住」）。</li>
+</ul>
+
+<h3>模拟题 2：微服务问题这么多，你们有没有考虑过合并？什么情况下合？</h3>
+<ul class="tier">
+<li><b>不及格</b>：微服务是大势所趋，不会合。零反思。</li>
+<li><b>及格</b>：如果调用太慢会考虑合并。有直觉，无指标。</li>
+<li><b>良好</b>：四个可算指标——调用深度、跨服务事务占比、人均服务数、部署频率离散度；merge_signal 加权 3.5 是合并线；跨服务事务占比大于 20% 或出现调用环就是分布式单体信号（L8 五反模式）。</li>
+<li><b>优秀</b>：良好 + 合并实操（「先合代码为模块化单体，ArchUnit/Modulith 强制模块边界，库保持分库一个季度再物理合库」）+ 收益账（「运维面 2300→61 项量级、分布式事务收敛回本地 ACID、省 51% 链路延迟」）+ 保留资产（「事件契约不删，模块间仍异步，28 期可观测埋点全部保留」）。</li>
+</ul>
+
+<h3>模拟题 3：新项目从零开始，你会用单体还是微服务？演进路线怎么定？</h3>
+<ul class="tier">
+<li><b>不及格</b>：直接微服务，一步到位。把演进当重写。</li>
+<li><b>及格</b>：先单体，以后再拆。有方向，无预留设计。</li>
+<li><b>良好</b>：单体 + 模块化起步（前三点预留：模块边界、领域事件契约、无共享表）；split_score 达到 3.5 才拆伸缩/故障域差异大的模块；演进曲线预期 1→1→1→2→2→3（初创保守型），拐点由阈值触发不由时间触发。</li>
+<li><b>优秀</b>：良好 + 决策树完整（团队 <code>&lt;3 / 3~8 / &gt;8</code> 三分支、耦合指数 15/35 两条治理线、伸缩比 3/10 两条拆分线）+ 反例意识（「微服务先行的电商曲线里 60 个服务有 22 个是纳米服务，一年后被迫回落到 38」）+ 成本语言（「拆分的 37.7× 运维税要有平台化对冲，否则向老板汇报时算不过账」）。</li>
+</ul>
+
+<h2>L16 全 41 期地图与下期预告</h2>
+<p>41 期版图（按面试频率分组）：</p>
+
+<figure>
+<svg viewBox="0 0 900 430" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, sans-serif">
+  <rect x="0" y="0" width="900" height="430" fill="#ffffff"/>
+  <text x="450" y="28" font-size="14.5" font-weight="bold" text-anchor="middle" fill="#1f2328">Java 面试深挖 · 全 41 期地图</text>
+  <rect x="30" y="52" width="270" height="100" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="165" y="76" font-size="11" text-anchor="middle" font-weight="bold" fill="#0969da">语言与集合</text>
+  <text x="165" y="100" font-size="10" text-anchor="middle" fill="#1f2328">01 HashMap/CHM · 13 类加载新特性</text>
+  <text x="165" y="120" font-size="10" text-anchor="middle" fill="#1f2328">14 集合并发容器 · 23 泛型反射代理</text>
+  <rect x="320" y="52" width="270" height="100" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="455" y="76" font-size="11" text-anchor="middle" font-weight="bold" fill="#0969da">JVM 与性能</text>
+  <text x="455" y="100" font-size="10" text-anchor="middle" fill="#1f2328">02 内存 GC · 12 调优压测 · 21 泄漏取证</text>
+  <text x="455" y="120" font-size="10" text-anchor="middle" fill="#1f2328">22 JIT · 32 JVM×容器 · 39 性能方法论</text>
+  <rect x="610" y="52" width="270" height="100" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="745" y="76" font-size="11" text-anchor="middle" font-weight="bold" fill="#0969da">并发</text>
+  <text x="745" y="100" font-size="10" text-anchor="middle" fill="#1f2328">03 锁升级 AQS 线程池</text>
+  <text x="745" y="120" font-size="10" text-anchor="middle" fill="#1f2328">20 线程池深水区 · 异步编排</text>
+  <rect x="30" y="168" width="270" height="100" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="165" y="192" font-size="11" text-anchor="middle" font-weight="bold" fill="#0969da">框架</text>
+  <text x="165" y="216" font-size="10" text-anchor="middle" fill="#1f2328">04 Spring 核心 · 15 Boot 自动配置</text>
+  <text x="165" y="236" font-size="10" text-anchor="middle" fill="#1f2328">24 MyBatis</text>
+  <rect x="320" y="168" width="270" height="100" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="455" y="192" font-size="11" text-anchor="middle" font-weight="bold" fill="#0969da">数据</text>
+  <text x="455" y="216" font-size="10" text-anchor="middle" fill="#1f2328">05 MySQL 索引事务 · 16 分库分表迁移</text>
+  <text x="455" y="236" font-size="10" text-anchor="middle" fill="#1f2328">25 ES</text>
+  <rect x="610" y="168" width="270" height="100" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="745" y="192" font-size="11" text-anchor="middle" font-weight="bold" fill="#0969da">中间件</text>
+  <text x="745" y="216" font-size="10" text-anchor="middle" fill="#1f2328">06 Redis · 07 MQ 与分布式事务</text>
+  <text x="745" y="236" font-size="10" text-anchor="middle" fill="#1f2328">29 共识 Raft</text>
+  <rect x="30" y="284" width="270" height="100" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="165" y="308" font-size="11" text-anchor="middle" font-weight="bold" fill="#0969da">微服务与治理</text>
+  <text x="165" y="330" font-size="9.5" text-anchor="middle" fill="#1f2328">08 SpringCloud · 17 缓存一致 · 18 幂等</text>
+  <text x="165" y="348" font-size="9.5" text-anchor="middle" fill="#1f2328">30 超时重试 · 31 连接池 · 33 认证会话</text>
+  <text x="165" y="366" font-size="9.5" text-anchor="middle" fill="#1f2328">34 对账 · 35 限流 · 36 调度 · 37 TCP/HTTP</text>
+  <rect x="320" y="284" width="270" height="100" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="455" y="308" font-size="11" text-anchor="middle" font-weight="bold" fill="#0969da">工程与安全</text>
+  <text x="455" y="330" font-size="9.5" text-anchor="middle" fill="#1f2328">19 NIO/Netty · 26 字节码 Agent</text>
+  <text x="455" y="348" font-size="9.5" text-anchor="middle" fill="#1f2328">27 依赖模块化 · 28 可观测性</text>
+  <text x="455" y="366" font-size="9.5" text-anchor="middle" fill="#1f2328">38 安全攻防 · 40 云原生成本</text>
+  <rect x="610" y="284" width="270" height="100" fill="#fff1e5" stroke="#bc4c00" stroke-width="2" rx="8"/>
+  <text x="745" y="308" font-size="11" text-anchor="middle" font-weight="bold" fill="#bc4c00">方法论</text>
+  <text x="745" y="330" font-size="10" text-anchor="middle" fill="#1f2328">09 排查实战 · 10 场景设计 · 11 设计模式</text>
+  <text x="745" y="352" font-size="10" text-anchor="middle" fill="#bc4c00" font-weight="bold">41 架构演进（本期）</text>
+  <text x="745" y="372" font-size="9.5" text-anchor="middle" fill="#57606a">42 DDD 限界上下文（预告）</text>
+  <text x="450" y="414" font-size="10" text-anchor="middle" fill="#57606a">技术零件 40 期 + 组装逻辑 1 期 —— 拆与合的判据、数字、顺序都在本期</text>
+</svg>
+<figcaption>图 13 · 全 41 期地图：本期补上「组装逻辑」这块拼图</figcaption>
+</figure>
+
+<ul>
+<li><b>下期预告</b>：第 42 期 DDD 限界上下文与领域建模落地（上下文映射图怎么画 / 防腐层何时加 / 聚合根事务边界与拆分边界的接缝 / 「DDD 落地失败」复盘）——本期拆分的「业务边界」从哪来，DDD 给出语言和验证方法。</li>
+</ul>
+
+<div class="footer">
+Java 面试深挖 · 第 41 期 · 架构演进方法论：拆分与合并的决策边界 · exp41 实验数据可复算（model.py / partition.py） · 数字均标注期号接缝（07/16/18/28/30/34/40 期）
+</div>
+
+</body>
+</html>

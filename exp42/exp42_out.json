@@ -1,0 +1,176 @@
+{
+  "btree": {
+    "fanout_bigint": 1170,
+    "leaf_rows_1k": 16,
+    "h2_rows": 18720,
+    "h3_rows": 21902400
+  },
+  "pk_width_INT": {
+    "key_bytes": 4,
+    "fanout": 1638,
+    "h3_rows": 42928704,
+    "h3_secondary_bigkey": 1996184736
+  },
+  "pk_width_BIGINT": {
+    "key_bytes": 8,
+    "fanout": 1170,
+    "h3_rows": 21902400,
+    "h3_secondary_bigkey": 1018461600
+  },
+  "pk_width_CHAR32_utf8mb4": {
+    "key_bytes": 128,
+    "fanout": 122,
+    "h3_rows": 238144,
+    "h3_secondary_bigkey": 11073696
+  },
+  "secondary": {
+    "entries_per_leaf": 744,
+    "h3_rows": 1018461600
+  },
+  "paging": {
+    "naive_rows_scanned": 1000010,
+    "naive_bytes": 500005000,
+    "naive_ms": 2384.2,
+    "deferred_index_bytes": 20000200,
+    "deferred_row_bytes": 5000,
+    "deferred_ms": 95.4,
+    "cursor_rows": 10,
+    "cursor_bytes": 5000,
+    "cursor_ms": 0.02,
+    "speedup_deferred": 25.0,
+    "speedup_cursor": 100001.0
+  },
+  "gap": {
+    "rows": [
+      1,
+      5,
+      10,
+      15,
+      20
+    ],
+    "point_id7": "(5,10] Next-Key + 记录锁行为",
+    "range_id_gt10_lt16": "(10,15],(15,20] 两段",
+    "point_id5_exact": "(1,5] 命中记录后 RC 可提前释放, RR 仍持 Next-Key"
+  },
+  "mvcc": {
+    "readview": {
+      "m_ids": [
+        95,
+        100
+      ],
+      "min": 95,
+      "max": 101,
+      "creator": 102
+    },
+    "chain": [
+      100,
+      90,
+      80
+    ],
+    "trace": [
+      {
+        "trx": 100,
+        "result": "invisible(在m_ids)"
+      },
+      {
+        "trx": 90,
+        "result": "visible(<min_trx_id)"
+      },
+      {
+        "trx": 80,
+        "result": "visible(<min_trx_id)"
+      }
+    ],
+    "picked": 90
+  },
+  "mvcc_timing": {
+    "RC": "每条语句开始时生成新 ReadView",
+    "RR": "事务内第一次快照读时生成, 之后复用"
+  },
+  "leftmost": [
+    [
+      "WHERE a=1",
+      "命中",
+      "ref, 完整用索引定位"
+    ],
+    [
+      "WHERE a=1 AND b=2",
+      "命中",
+      "ref, a+b 定位"
+    ],
+    [
+      "WHERE a=1 AND b=2 AND c=3",
+      "命中",
+      "ref, 三列全用"
+    ],
+    [
+      "WHERE b=2",
+      "未命中",
+      "跳过 a, 树无序 → ALL"
+    ],
+    [
+      "WHERE b=2 AND c=3",
+      "未命中",
+      "同上"
+    ],
+    [
+      "WHERE a=1 AND c=3",
+      "部分命中",
+      "a 定位, c 仅过滤不定位"
+    ],
+    [
+      "WHERE a>1 AND b=2",
+      "部分命中",
+      "a 范围扫描(range), b 不参与定位"
+    ],
+    [
+      "a=1 ORDER BY b,c",
+      "命中且免排序",
+      "等值 a 后索引天然有序, 消除 filesort"
+    ],
+    [
+      "ORDER BY b,c",
+      "未命中",
+      "无最左列, filesort"
+    ]
+  ],
+  "count": {
+    "count_star": "扫最小二级索引树全量叶子(逻辑计数), 无 WHERE 时 ≈ 全索引扫描",
+    "count_1": "与 count(*) 执行计划相同, 不逐列取值",
+    "count_col": "逐行取该列并跳过 NULL, 最贵",
+    "innodb_no_counter": "InnoDB 无表级行数计数器(MyISAM 有), 大表近似值走 EXPLAIN rows 或维护计数表"
+  },
+  "2pc": {
+    "normal": "redo.prepare → 写 binlog → redo.commit (commit 标志在 redo 中)",
+    "crash_after_prepare_before_binlog": "恢复时发现无对应 binlog → 回滚, 主从一致",
+    "crash_after_binlog_before_commit": "恢复时发现 binlog 完整 → 补 commit, 事务生效",
+    "why": "redo 物理循环写 vs binlog 追加写, 两者通过 XID 关联; 顺序颠倒会出现「主库回滚但从库已执行」"
+  },
+  "explain_ladder": [
+    "system",
+    "const",
+    "eq_ref",
+    "ref",
+    "range",
+    "index",
+    "ALL"
+  ],
+  "explain_red_flags": [
+    "Using filesort",
+    "Using temporary",
+    "type=ALL",
+    "key=NULL",
+    "rows 巨大且 filtered 低"
+  ],
+  "index_fail": [
+    "对索引列用函数: WHERE YEAR(create_time)=2026",
+    "对索引列运算: WHERE amount*1.1>100",
+    "隐式类型转换: varchar 列 WHERE phone=13800000000",
+    "前模糊匹配: WHERE name LIKE '%三'",
+    "OR 连接非索引列: WHERE a=1 OR d=9",
+    "NOT IN / != (选择性差时优化器放弃)",
+    "联合索引跳最左列",
+    "选择性过低(性别等), 优化器全扫更便宜",
+    "字符串不加引号(隐式转换)"
+  ]
+}

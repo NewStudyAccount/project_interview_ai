@@ -1,0 +1,114 @@
+<h2>L12 EXPLAIN 与慢查询优化流程</h2>
+<h3>性能阶梯与红旗</h3>
+<p>type 字段从好到坏是 system、const、eq_ref、ref、range、index、ALL。红旗字段是 Using filesort（额外排序）、Using temporary（临时表）、key=NULL（没走索引）、rows 巨大且 filtered 低（扫描多过滤狠）。</p>
+<table>
+<tr><th>type</th><th>含义</th><th>健康度</th></tr>
+<tr><td>system / const</td><td>常量级，最多一行</td><td>满分</td></tr>
+<tr><td>eq_ref</td><td>主键或唯一索引等值</td><td>优秀</td></tr>
+<tr><td>ref</td><td>非唯一索引等值</td><td>良好</td></tr>
+<tr><td>range</td><td>索引范围扫</td><td>可接受</td></tr>
+<tr><td>index</td><td>全索引树扫</td><td>预警</td></tr>
+<tr><td>ALL</td><td>全表扫</td><td>红旗</td></tr>
+</table>
+
+<h3>慢查询五步优化法</h3>
+<ul>
+<li>定位：开慢日志 long_query_time=1，用 mysqldumpslow 或 pt-query-digest 聚合。</li>
+<li>看计划：EXPLAIN 的 type、key、rows、Extra 四件套定性。</li>
+<li>索引层：建对索引、消除失效写法（L5 九场景）、争取覆盖索引。</li>
+<li>语句层：去 SELECT *、改写 OR 为 UNION、深分页改延迟关联或游标。</li>
+<li>架构层：缓存热点、读写分离、归档冷数据，最后才是分库分表。</li>
+</ul>
+<p>优化有优先级：先索引后语句后架构。没建索引先上分库分表的，41 期已经批判过一次。</p>
+
+<h3>COUNT 三种写法</h3>
+<p>COUNT(*) 与 COUNT(1) 等价，走最小二级索引全量逻辑计数；COUNT(列) 逐行取值还要跳过 NULL，最贵。InnoDB 没有表行数计数器，大表要近似值用 EXPLAIN 估算或维护计数表，精确值就老老实实付扫描成本。</p>
+
+<h2>L13 数字速查（面试当场用）</h2>
+<table>
+<tr><th>问题</th><th>数字</th></tr>
+<tr><td>3 层 B+ 树容量（BIGINT 主键）</td><td>2190 万行</td></tr>
+<tr><td>3 层容量（INT 主键）</td><td>4293 万行</td></tr>
+<tr><td>3 层容量（CHAR(32) 主键）</td><td>23.8 万行，仅 INT 的 1/18</td></tr>
+<tr><td>BIGINT 扇出</td><td>1170（16KB 页 / 14B 项）</td></tr>
+<tr><td>深分页延迟关联提速</td><td>25 倍</td></tr>
+<tr><td>深分页游标提速</td><td>10 万倍</td></tr>
+<tr><td>水平分表阈值</td><td>2000 万到 5000 万行</td></tr>
+<tr><td>锁等待超时默认</td><td>50 秒</td></tr>
+<tr><td>隔离级别默认</td><td>RR（MySQL）/ RC（Oracle）</td></tr>
+</table>
+
+<h2>L14 高频问答 20 题（答案要点）</h2>
+<div class="qa-q">问 1 InnoDB 与 MyISAM 区别？</div>
+<div class="qa-a">事务、行锁表锁、崩溃恢复、MVCC 四条对照，今天默认 InnoDB。</div>
+<div class="qa-q">问 2 ACID 各靠什么实现？</div>
+<div class="qa-a">A 是 undo、D 是 redo、I 是锁加 MVCC、C 是约束加合力。</div>
+<div class="qa-q">问 3 四种隔离级别？</div>
+<div class="qa-a">RU/RC/RR/串行，依次解决脏读、不可重复读、幻读，MySQL 默认 RR。</div>
+<div class="qa-q">问 4 为什么用 B+ 树？</div>
+<div class="qa-a">扇出大、叶子链表范围查询、查询路径稳定，对比红黑树千万行 24 层的 IO。</div>
+<div class="qa-q">问 5 聚簇与二级索引区别？</div>
+<div class="qa-a">叶子存整行 vs 存主键值，回表两次树查找，覆盖索引免回表。</div>
+<div class="qa-q">问 6 最左前缀是什么？</div>
+<div class="qa-a">树按字典序组织，跳最左列就是乱序，附命中矩阵八行。</div>
+<div class="qa-q">问 7 索引失效场景？</div>
+<div class="qa-a">函数、运算、隐式转换、前模糊、OR、跳列、低选择性九条。</div>
+<div class="qa-q">问 8 为何推荐自增主键？</div>
+<div class="qa-a">顺序追加少页分裂、二级索引叶子瘦；CHAR(32) 主键 3 层容量只剩 1/18。</div>
+<div class="qa-q">问 9 锁体系怎么说？</div>
+<div class="qa-a">表锁行锁、S/X/IS/IX、Record/Gap/Next-Key 三算法。</div>
+<div class="qa-q">问 10 MVCC 怎么实现？</div>
+<div class="qa-a">隐藏列、undo 版本链、ReadView 四条判定、RC 与 RR 只差生成时机。</div>
+<div class="qa-q">问 11 幻读真的解决了吗？</div>
+<div class="qa-a">快照读靠 MVCC、当前读靠间隙锁、混合读有事务级缝隙三层答法。</div>
+<div class="qa-q">问 12 死锁怎么排查？</div>
+<div class="qa-a">SHOW ENGINE INNODB STATUS 四步法，超时与死锁是两回事。</div>
+<div class="qa-q">问 13 三日志区别？</div>
+<div class="qa-a">redo 物理循环写、undo 逻辑版本链、binlog 追加写，两阶段提交保一致。</div>
+<div class="qa-q">问 14 主从复制原理？</div>
+<div class="qa-a">dump、IO、SQL 三线程，延迟三来源与并行复制对策。</div>
+<div class="qa-q">问 15 分库分表依据？</div>
+<div class="qa-a">2000 万行阈值、先归档后拆分、分片键三大忌。</div>
+<div class="qa-q">问 16 EXPLAIN 看什么？</div>
+<div class="qa-a">type 阶梯七级、Extra 红旗四种。</div>
+<div class="qa-q">问 17 慢查询优化流程？</div>
+<div class="qa-a">定位、计划、索引、语句、架构五步，先索引后架构。</div>
+<div class="qa-q">问 18 COUNT 三种写法区别？</div>
+<div class="qa-a">星号等价 1、列最贵、InnoDB 无计数器。</div>
+<div class="qa-q">问 19 深分页怎么优化？</div>
+<div class="qa-a">延迟关联 25 倍、游标 10 万倍、业务禁止跳页。</div>
+<div class="qa-q">问 20 为什么不要 SELECT *？</div>
+<div class="qa-a">无法覆盖索引、放大网络与内存、列变更即炸，三宗罪。</div>
+
+<h2>L15 三道模拟面试题（四档答案）</h2>
+<h3>模拟题 1：线上一条 UPDATE 卡了 30 秒，怎么排查</h3>
+<div class="tier"><span class="tag">及格</span>说查慢日志、SHOW PROCESSLIST 看状态、等锁了。</div>
+<div class="tier"><span class="tag">良好</span>查 sys.innodb_lock_waits 找持锁事务，看 trx_state 与持锁 SQL，判断是锁等待还是长事务。</div>
+<div class="tier"><span class="tag hot">优秀</span>完整链路是锁等待表定位持锁者、持锁者是否空闲未提交、执行计划是否突变导致锁范围放大、必要时 KILL 持锁会话并推动业务加锁顺序与超时配置。</div>
+<div class="tier"><span class="tag hot">加分</span>提一句「修完把事务提交规范进 code review，34 期对账兜底也防这类事故」。</div>
+
+<h3>模拟题 2：8000 万行订单表按 user_id 查询慢，怎么办</h3>
+<div class="tier"><span class="tag">及格</span>加索引、分库分表。</div>
+<div class="tier"><span class="tag">良好</span>先加 user_id 联合索引，EXPLAIN 验证 ref，观察效果。</div>
+<div class="tier"><span class="tag hot">优秀</span>分层方案——先覆盖索引与延迟关联止血，再按 41 期口径算「拆不拆」：user_id 分片键与查询模式匹配、订单可按用户 hash 分 16 库 64 表、历史订单归档进宽表或 ES 承接查询，拆分前用影子双跑验证。</div>
+<div class="tier"><span class="tag hot">加分</span>指出「单查询慢未必是行数问题，可能是深分页或缺索引，先 EXPLAIN 再动架构」。</div>
+
+<h3>模拟题 3：MVCC 的 ReadView 在 RC 和 RR 下有什么区别</h3>
+<div class="tier"><span class="tag">及格</span>RC 读已提交、RR 可重复读，RC 更宽松。</div>
+<div class="tier"><span class="tag">良好</span>RC 每条语句生成新 ReadView，RR 事务首次快照读生成后复用。</div>
+<div class="tier"><span class="tag hot">优秀</span>用算例说话——ReadView 面对版本链 100→90→80，100 在 m_ids 不可见、90 小于 min 可见，命中 90；RC 下一条新语句会生成新 ReadView，可能就看到 100 的版本了。</div>
+<div class="tier"><span class="tag hot">加分</span>补「当前读不走 ReadView，直接加锁读最新版本」的边界，这句一出区分度拉满。</div>
+
+<h2>L16 42 期版图与下期预告</h2>
+<p>42 期版图按面试频率分组：</p>
+<ul>
+<li>必考区（背到条件反射）：B+ 树、聚簇与回表、最左前缀、索引失效、ACID、隔离级别。</li>
+<li>高频区（能画图讲两分钟）：MVCC 版本链、Next-Key 加锁、三日志两阶段提交、EXPLAIN。</li>
+<li>区分度区（说对了直接定级）：幻读边界、深分页 25 倍、主键宽度 18 倍、死锁排查实操、分库分表先归档后拆分。</li>
+</ul>
+<p>下期预告写在文末：第 43 期 DDD 限界上下文与领域建模落地——毕竟「业务边界从哪来」这题，光有数字没有语言也白搭，与 41 期拆分边界直接接缝。备选：Java 诊断工具箱 jcmd、jstack、jmap、jfr 组合拳。</p>
+
+<div class="footer">Java 面试深挖 42 · MySQL 面试题：从会用到懂原理 · 数字来自 exp42 本地实验，可复算 · 第 43 期预告：DDD 限界上下文与领域建模落地</div>
+
+</body>
+</html>

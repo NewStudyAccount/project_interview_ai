@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    html,body{margin:0;padding:0;background:#fff;}
+    #wrap{width:900.0px;padding:16px 16px 8px;font-family:"Microsoft YaHei",sans-serif;}
+    svg{width:900.0px;height:auto;display:block;}
+    .cap{font-size:12.5px;color:#57606a;text-align:center;margin-top:8px;line-height:1.5;}
+    </style></head><body><div id="wrap"><svg viewBox="0 0 900 300" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, sans-serif">
+  <rect x="0" y="0" width="900" height="300" fill="#ffffff"/>
+  <text x="450" y="30" font-size="15" font-weight="bold" text-anchor="middle" fill="#1f2328">主从复制三线程</text>
+  <rect x="60" y="70" width="150" height="70" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5" rx="8"/>
+  <text x="135" y="100" font-size="11" font-weight="bold" text-anchor="middle" fill="#0969da">主库</text>
+  <text x="135" y="122" font-size="9.5" text-anchor="middle" fill="#1f2328">binlog</text>
+  <rect x="270" y="70" width="160" height="70" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.5" rx="8"/>
+  <text x="350" y="96" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#bc4c00">dump 线程</text>
+  <text x="350" y="118" font-size="9" text-anchor="middle" fill="#1f2328">读 binlog 发送</text>
+  <rect x="490" y="70" width="160" height="70" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.5" rx="8"/>
+  <text x="570" y="96" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#bc4c00">IO 线程</text>
+  <text x="570" y="118" font-size="9" text-anchor="middle" fill="#1f2328">写 relay log</text>
+  <rect x="710" y="70" width="150" height="70" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5" rx="8"/>
+  <text x="785" y="96" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#1a7f37">SQL 线程</text>
+  <text x="785" y="118" font-size="9" text-anchor="middle" fill="#1f2328">重放 relay log</text>
+  <polygon points="270,105 258,100 258,110" fill="#57606a"/>
+  <line x1="212" y1="105" x2="262" y2="105" stroke="#57606a" stroke-width="2"/>
+  <polygon points="490,105 478,100 478,110" fill="#57606a"/>
+  <line x1="432" y1="105" x2="482" y2="105" stroke="#57606a" stroke-width="2"/>
+  <polygon points="710,105 698,100 698,110" fill="#57606a"/>
+  <line x1="652" y1="105" x2="702" y2="105" stroke="#57606a" stroke-width="2"/>
+  <text x="350" y="58" font-size="9.5" text-anchor="middle" fill="#57606a">网络（binlog 事件流）</text>
+  <rect x="60" y="180" width="370" height="96" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="245" y="206" font-size="11" font-weight="bold" text-anchor="middle" fill="#1f2328">延迟三来源</text>
+  <text x="245" y="228" font-size="9.5" text-anchor="middle" fill="#1f2328">大事务 → 拆 · 单线程重放 → 并行复制</text>
+  <text x="245" y="250" font-size="9.5" text-anchor="middle" fill="#1f2328">锁等待 → 查 sys.innodb_lock_waits</text>
+  <text x="245" y="268" font-size="9" text-anchor="middle" fill="#57606a">Seconds_Behind_Master 是体温计不是病历</text>
+  <rect x="470" y="180" width="370" height="96" fill="#f6f8fa" stroke="#d0d7de" rx="8"/>
+  <text x="655" y="206" font-size="11" font-weight="bold" text-anchor="middle" fill="#1f2328">同步级别</text>
+  <text x="655" y="228" font-size="9.5" text-anchor="middle" fill="#1f2328">异步（默认，可能丢）→ 半同步（至少一个确认）</text>
+  <text x="655" y="250" font-size="9.5" text-anchor="middle" fill="#1f2328">组提交并行复制加速重放</text>
+  <text x="655" y="268" font-size="9" text-anchor="middle" fill="#57606a">关键读强制走主库，别赌延迟</text>
+</svg><div class="cap">fig12 · 主从复制链路与延迟治理三板斧</div></div></body></html>
